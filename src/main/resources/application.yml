@@ -8,7 +8,8 @@ app:
 
 spring:
   application:
-    name: fleet-management
+    # Service id used for registration in Eureka and gateway routing (lb://fleet-service).
+    name: fleet-service
 
   # Secrets (clé API Kernel, mots de passe, jetons) : jamais dans le dépôt.
   # Ils sont lus depuis les variables d'environnement ou, en local, depuis le fichier
@@ -91,6 +92,17 @@ spring:
           connectiontimeout: 5000
           timeout: 5000
           writetimeout: 5000
+
+# SERVICE DISCOVERY (Eureka) - disabled unless EUREKA_ENABLED=true, so local runs are unchanged.
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:false}
+    register-with-eureka: ${EUREKA_ENABLED:false}
+    fetch-registry: ${EUREKA_ENABLED:false}
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: ${EUREKA_PREFER_IP:true}
 
 # CONFIG METIER
 application:

@@ -204,6 +204,10 @@ application:
     enabled: false
   # Kafka topics
   kafka:
+    # fake = events are only logged; real = versioned events published on Kafka (see docs/events.md)
+    mode: ${KAFKA_MODE:fake}
+    # Max time a best-effort publish may take before it is abandoned (business calls never fail on Kafka)
+    publish-timeout: ${KAFKA_PUBLISH_TIMEOUT:5s}
     topics:
       geofence-alerts: geofence-alerts-topic
       operation-events: operation-events-topic

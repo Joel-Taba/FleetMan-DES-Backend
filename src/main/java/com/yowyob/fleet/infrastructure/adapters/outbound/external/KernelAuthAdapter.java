@@ -2,6 +2,7 @@ package com.yowyob.fleet.infrastructure.adapters.outbound.external;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.yowyob.fleet.domain.exception.AuthException;
 import com.yowyob.fleet.domain.ports.in.AuthUseCase;
 import com.yowyob.fleet.domain.ports.out.AuthPort;
@@ -44,7 +45,7 @@ public class KernelAuthAdapter implements AuthPort {
     private final KernelTokenHolder kernelTokenHolder;
     private final WebClient kernelWebClient;
     private final KernelJwtVerifier jwtVerifier;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 
     public KernelAuthAdapter(
             KernelAuthApiClient kernelClient,

@@ -1,6 +1,7 @@
 package com.yowyob.fleet.application.service;
 
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.r2dbc.core.DatabaseClient;
@@ -33,7 +34,7 @@ public class AppNotifier {
     public enum Level { INFO, SUCCESS, WARNING }
 
     private final DatabaseClient db;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 
     /** Références d'entités à joindre ({@code refs("tripId", id, "stopId", stopId)}), valeurs nulles ignorées. */
     public static Map<String, Object> refs(Object... keyValues) {

@@ -2,6 +2,7 @@ package com.yowyob.fleet.infrastructure.config;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.yowyob.fleet.infrastructure.adapters.outbound.external.client.KernelAuthApiClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,7 +26,7 @@ import java.util.UUID;
 public class KernelTokenHolder {
 
     private final KernelAuthApiClient kernelClient;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 
     // Identifiant de connexion Kernel (identité Yowyob) ; l'email personnel n'est
     // plus accepté au login. Repli sur l'email pour les configurations anciennes.

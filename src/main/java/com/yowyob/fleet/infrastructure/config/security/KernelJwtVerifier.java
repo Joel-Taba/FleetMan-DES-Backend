@@ -2,6 +2,7 @@ package com.yowyob.fleet.infrastructure.config.security;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.yowyob.fleet.domain.exception.AuthException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -37,7 +38,7 @@ public class KernelJwtVerifier {
     private static final Duration MIN_RELOAD_INTERVAL = Duration.ofMinutes(1);
 
     private final Supplier<Mono<String>> jwksFetcher;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
     private final Map<String, PublicKey> keysByKid = new ConcurrentHashMap<>();
     private volatile Instant lastReload = Instant.EPOCH;
     /** Dernier chargement du JWKS, partagé (mis en cache) avec les requêtes concurrentes. */

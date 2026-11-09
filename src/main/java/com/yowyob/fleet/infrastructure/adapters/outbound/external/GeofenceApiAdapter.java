@@ -2,6 +2,7 @@ package com.yowyob.fleet.infrastructure.adapters.outbound.external;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.yowyob.fleet.domain.model.GeofenceZone;
 import com.yowyob.fleet.domain.model.Vehicle;
 import com.yowyob.fleet.domain.ports.out.ExternalGeofencePort;
@@ -32,7 +33,7 @@ public class GeofenceApiAdapter implements ExternalGeofencePort {
     private final GeofenceApiClient apiClient;
     
     private final GeofenceAuthClient authClient;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JsonMapper.builderWithJackson2Defaults().build();
 
     @Value("${application.geofence-system-user.username}")
     private String systemUser;

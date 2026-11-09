@@ -2,6 +2,7 @@ package com.yowyob.fleet.infrastructure.adapters.inbound.rest;
 
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.yowyob.fleet.application.service.AccessScopeService;
 import com.yowyob.fleet.domain.model.Notification;
 import com.yowyob.fleet.domain.ports.out.NotificationHistoryRepositoryPort;
@@ -36,7 +37,7 @@ import java.util.UUID;
 @Tag(name = OpenApiConfig.TAG_ACCOUNT, description = "In-app notifications history")
 public class NotificationController {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = JsonMapper.builderWithJackson2Defaults().build();
     private static final int MAX_PAGE_SIZE = 100;
 
     private final NotificationHistoryRepositoryPort historyPort;

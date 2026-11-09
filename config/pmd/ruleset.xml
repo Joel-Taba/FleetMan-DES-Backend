@@ -62,13 +62,14 @@
         <exclude name="ShortMethodName"/>
         <!-- Package-private members are used deliberately (Spring beans, tests) -->
         <exclude name="CommentDefaultAccessModifier"/>
-        <exclude name="DefaultPackage"/>
         <!-- 'var' is allowed by the project (Java 21) -->
         <exclude name="UseExplicitTypes"/>
         <!-- if/else with negated conditions is often clearer in validation code -->
         <exclude name="ConfusingTernary"/>
         <!-- Numeric literals such as 1000 or 3600 are readable without underscores -->
         <exclude name="UseUnderscoresInNumericLiterals"/>
+        <!-- Declaring locals close to their first use is preferred (and required by PrematureDeclaration) -->
+        <exclude name="LocalVariableDeclarationShouldBeAtStartOfBlock"/>
         <!-- Static imports of test/assertion/Reactor helpers are fine -->
         <exclude name="TooManyStaticImports"/>
     </rule>

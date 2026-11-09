@@ -60,7 +60,7 @@ jobs:
           name: pmd-report
           path: |
             target/pmd.xml
-            target/site/pmd.html
+            target/reports/pmd.html
           if-no-files-found: warn
 
       - name: Upload test reports

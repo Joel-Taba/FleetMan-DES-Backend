@@ -12,7 +12,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-@Table("fleet.assignments")
+@Table(name = "assignments", schema = "fleet")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

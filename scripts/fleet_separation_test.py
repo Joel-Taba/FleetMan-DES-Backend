@@ -99,6 +99,8 @@ def avail(**extra):
 try:
     print("1. Trajet : chauffeur et véhicule de la même flotte")
     s, r = call("POST", "/api/v1/trips", trip_body(V_DLA, NANA, DLA), MGR)
+    if s == 201 and isinstance(r, dict) and r.get("id"):
+        trips.append(r["id"])  # created despite an expected refusal: still cleaned up
     check("chauffeur de Yaoundé sur un véhicule de Douala → refusé", s == 422 and code(r) == "DRV_026", f"({s} {code(r)})")
     check("le message nomme les deux flottes", "Yaoundé" in (r.get("detail") or "") and "Douala" in (r.get("detail") or ""), f"({(r.get('detail') or '')[:90]})")
     s, r = call("POST", "/api/v1/trips", trip_body(V_DLA, BELLA, DLA), MGR)
@@ -140,6 +142,8 @@ try:
     s, r = avail(driverId=CHRISTELLE)
     check("elle se voit proposer les véhicules de Douala", s == 200 and {v["fleetId"] for v in r["vehicles"]} <= {DLA} and len(r["vehicles"]) > 0)
     s, r = call("POST", "/api/v1/trips", trip_body(V_YDE, CHRISTELLE, YDE), MGR)
+    if s == 201 and isinstance(r, dict) and r.get("id"):
+        trips.append(r["id"])  # created despite an expected refusal: still cleaned up
     check("un véhicule de son ancienne flotte → refusé", s == 422 and code(r) == "DRV_026", f"({s} {code(r)})")
     s, r = call("PUT", f"/api/v1/drivers/{CHRISTELLE}", {"fleetId": "00000000-0000-4000-8000-000000000000"}, MGR)
     check("flotte hors de son périmètre → refusé", s in (403, 404), f"({s} {code(r)})")
@@ -160,6 +164,8 @@ try:
     check("il est désormais proposé avec les chauffeurs de Douala seulement", s == 200 and {d["fleetId"] for d in r["drivers"]} <= {DLA},
           f"({s} {len((r or {}).get('drivers', []))} chauffeurs)")
     s, r = call("POST", "/api/v1/trips", trip_body(V_MOVE, NANA, DLA), MGR)
+    if s == 201 and isinstance(r, dict) and r.get("id"):
+        trips.append(r["id"])  # created despite an expected refusal: still cleaned up
     check("un chauffeur de Yaoundé ne peut plus le conduire", s == 422 and code(r) == "DRV_026", f"({s} {code(r)})")
 finally:
     if V_MOVE:

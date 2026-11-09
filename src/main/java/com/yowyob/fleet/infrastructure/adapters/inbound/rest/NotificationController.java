@@ -1,7 +1,7 @@
 package com.yowyob.fleet.infrastructure.adapters.inbound.rest;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.yowyob.fleet.application.service.AccessScopeService;
 import com.yowyob.fleet.domain.model.Notification;
 import com.yowyob.fleet.domain.ports.out.NotificationHistoryRepositoryPort;

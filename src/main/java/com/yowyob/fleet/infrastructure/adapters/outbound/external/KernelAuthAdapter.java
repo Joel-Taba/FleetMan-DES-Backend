@@ -1,7 +1,7 @@
 package com.yowyob.fleet.infrastructure.adapters.outbound.external;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.yowyob.fleet.domain.exception.AuthException;
 import com.yowyob.fleet.domain.ports.in.AuthUseCase;
 import com.yowyob.fleet.domain.ports.out.AuthPort;
@@ -220,7 +220,7 @@ public class KernelAuthAdapter implements AuthPort {
                 return Mono.error(AuthException.tokenExpired());
             }
 
-            String sub = payload.has("sub") ? payload.get("sub").asText() : null;
+            String sub = payload.has("sub") ? payload.get("sub").asString() : null;
             UUID userId;
             try {
                 userId = UUID.fromString(sub);
@@ -537,7 +537,7 @@ public class KernelAuthAdapter implements AuthPort {
             }
 
             List<String> result = new ArrayList<>();
-            permissions.forEach(n -> result.add(n.asText()));
+            permissions.forEach(n -> result.add(n.asString()));
             log.debug("🔎 [JWT CLAIMS] permissions extraites : {}", result);
             return result;
         } catch (Exception e) {
@@ -570,7 +570,7 @@ public class KernelAuthAdapter implements AuthPort {
     private String readKernelMessage(String body) {
         try {
             JsonNode message = objectMapper.readTree(body).get("message");
-            return message != null && !message.isNull() ? message.asText() : null;
+            return message != null && !message.isNull() ? message.asString() : null;
         } catch (Exception e) {
             return null;
         }

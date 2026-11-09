@@ -6,7 +6,7 @@ spring:
   # Désactiver l'auto-configuration Kafka
   autoconfigure:
     exclude:
-      - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
+      - org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration
 
   # R2DBC — PostgreSQL Docker (fleet-management-db) sur port hôte 5433
   r2dbc:

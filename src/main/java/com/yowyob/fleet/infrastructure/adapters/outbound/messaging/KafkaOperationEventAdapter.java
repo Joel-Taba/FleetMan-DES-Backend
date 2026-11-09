@@ -4,7 +4,7 @@ import com.yowyob.fleet.domain.ports.out.OperationEventPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.kafka.core.reactive.ReactiveKafkaProducerTemplate;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import reactor.core.publisher.Mono;
 
@@ -20,7 +20,7 @@ import reactor.core.publisher.Mono;
 @ConditionalOnProperty(name = "application.kafka.mode", havingValue = "real")
 public class KafkaOperationEventAdapter implements OperationEventPort {
 
-    private final ReactiveKafkaProducerTemplate<String, Object> kafkaProducer;
+    private final KafkaTemplate<String, Object> kafkaProducer;
 
     @Value("${application.kafka.topics.operation-events:operation-events-topic}")
     private String operationEventsTopic;
@@ -30,9 +30,9 @@ public class KafkaOperationEventAdapter implements OperationEventPort {
         log.info("📤 Publication événement MaintenanceCreated : vehicleId: {}, managerId: {}",
                 event.vehicleId(), event.fleetManagerId());
 
-        return kafkaProducer.send(operationEventsTopic, event.maintenanceId().toString(), event)
+        return Mono.fromFuture(() -> kafkaProducer.send(operationEventsTopic, event.maintenanceId().toString(), event))
                 .doOnSuccess(result -> log.debug("✅ MaintenanceCreatedEvent envoyé : offset: {}",
-                        result.recordMetadata().offset()))
+                        result.getRecordMetadata().offset()))
                 .doOnError(e -> log.error("❌ Échec envoi MaintenanceCreatedEvent: {}", e.getMessage()))
                 .then();
     }
@@ -43,9 +43,9 @@ public class KafkaOperationEventAdapter implements OperationEventPort {
         log.info("{} Publication événement IncidentReported : type: {}, severity: {}, vehicleId: {}",
                 logLevel, event.incidentType(), event.severity(), event.vehicleId());
 
-        return kafkaProducer.send(operationEventsTopic, event.incidentId().toString(), event)
+        return Mono.fromFuture(() -> kafkaProducer.send(operationEventsTopic, event.incidentId().toString(), event))
                 .doOnSuccess(result -> log.debug("✅ IncidentReportedEvent envoyé : offset: {}",
-                        result.recordMetadata().offset()))
+                        result.getRecordMetadata().offset()))
                 .doOnError(e -> log.error("❌ Échec envoi IncidentReportedEvent: {}", e.getMessage()))
                 .then();
     }

@@ -10,6 +10,11 @@ spring:
   application:
     name: fleet-management
 
+  # Boot 4 runs Jackson 3: keep the Jackson 2 serialization defaults so the JSON
+  # contract (property order, dates, enums, nulls) stays identical for API clients.
+  jackson:
+    use-jackson2-defaults: true
+
   # Secrets (clé API Kernel, mots de passe, jetons) : jamais dans le dépôt.
   # Ils sont lus depuis les variables d'environnement ou, en local, depuis le fichier
   # .env (ignoré par git) — copier .env.example en .env et le compléter.
@@ -65,12 +70,12 @@ spring:
       group-id: fleet-management-group
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
       properties:
         spring.json.trusted.packages: "*"
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
 
   docker:
     compose:
@@ -200,9 +205,9 @@ management:
       show-details: "always"
       probes:
         enabled: true
-  metrics:
-    export:
-      prometheus:
+  prometheus:
+    metrics:
+      export:
         enabled: true
 
 # Resilience4j

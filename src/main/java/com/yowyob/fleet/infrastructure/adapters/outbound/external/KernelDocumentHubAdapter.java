@@ -1,6 +1,6 @@
 package com.yowyob.fleet.infrastructure.adapters.outbound.external;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.yowyob.fleet.domain.ports.out.DocumentHubPort;
 import com.yowyob.fleet.infrastructure.config.KernelTokenHolder;
 import java.time.LocalDate;
@@ -54,7 +54,7 @@ public class KernelDocumentHubAdapter implements DocumentHubPort {
                         .bodyValue(body)
                         .retrieve()
                         .bodyToMono(JsonNode.class))
-                .map(json -> UUID.fromString(json.path("data").path("id").asText()))
+                .map(json -> UUID.fromString(json.path("data").path("id").asString()))
                 .onErrorResume(e -> {
                     log.warn("Hub documentaire Kernel : rattachement ignoré : {}", e.getMessage());
                     return Mono.empty();

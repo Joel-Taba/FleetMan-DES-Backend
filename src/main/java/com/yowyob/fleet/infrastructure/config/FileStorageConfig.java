@@ -1,6 +1,6 @@
 package com.yowyob.fleet.infrastructure.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yowyob.fleet.application.service.LocalFileStorageService;
 import com.yowyob.fleet.domain.ports.out.DocumentHubPort;
 import com.yowyob.fleet.domain.ports.out.ExternalFilePort;

@@ -1,7 +1,7 @@
 package com.yowyob.fleet.infrastructure.adapters.outbound.external;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.yowyob.fleet.domain.model.GeofenceZone;
 import com.yowyob.fleet.domain.model.Vehicle;
 import com.yowyob.fleet.domain.ports.out.ExternalGeofencePort;
@@ -13,8 +13,8 @@ import org.springframework.http.client.MultipartBodyBuilder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
@@ -319,10 +319,10 @@ public class GeofenceApiAdapter implements ExternalGeofencePort {
     }
      // Helper pour extraire l'ID (car le format JSON peut varier)
     private String extractIdFromResponse(JsonNode node) {
-        if (node.has("id")) return node.get("id").asText();
-        if (node.has("_id")) return node.get("_id").asText();
+        if (node.has("id")) return node.get("id").asString();
+        if (node.has("_id")) return node.get("_id").asString();
         if (node.has("data") && node.get("data").has("id")) {
-            return node.get("data").get("id").asText();
+            return node.get("data").get("id").asString();
         }
         return null;
     }

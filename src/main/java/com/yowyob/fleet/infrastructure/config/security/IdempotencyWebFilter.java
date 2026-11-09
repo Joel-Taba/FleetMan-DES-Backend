@@ -1,7 +1,7 @@
 package com.yowyob.fleet.infrastructure.config.security;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.yowyob.fleet.application.service.IdempotencyService;
 import com.yowyob.fleet.domain.ports.out.AuthPort;
 import com.yowyob.fleet.infrastructure.adapters.outbound.persistence.entity.SyncMutationEntity;

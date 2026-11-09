@@ -1,6 +1,6 @@
 package com.yowyob.fleet.infrastructure.adapters.inbound.rest;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yowyob.fleet.application.service.GeofenceService;
 import com.yowyob.fleet.domain.model.GeofencePoint;
 import com.yowyob.fleet.domain.model.GeofenceZone;

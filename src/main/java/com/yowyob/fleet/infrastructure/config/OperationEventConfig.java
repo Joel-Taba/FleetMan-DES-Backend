@@ -7,7 +7,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
-import org.springframework.kafka.core.reactive.ReactiveKafkaProducerTemplate;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.kafka.core.KafkaTemplate;
 
 @Configuration
 public class OperationEventConfig {
@@ -26,7 +27,7 @@ public class OperationEventConfig {
             matchIfMissing = false
     )
     public OperationEventPort kafkaOperationEventPort(
-            ReactiveKafkaProducerTemplate<String, Object> kafkaProducer
+            @Qualifier("operationEventKafkaTemplate") KafkaTemplate<String, Object> kafkaProducer
     ) {
         return new KafkaOperationEventAdapter(kafkaProducer);
     }

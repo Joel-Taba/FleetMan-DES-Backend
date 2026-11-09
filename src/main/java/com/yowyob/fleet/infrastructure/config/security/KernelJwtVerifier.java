@@ -1,7 +1,7 @@
 package com.yowyob.fleet.infrastructure.config.security;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.yowyob.fleet.domain.exception.AuthException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -70,11 +70,11 @@ public class KernelJwtVerifier {
             log.warn("⚠️ [JWT] En-tête illisible : {}", e.getMessage());
             return Mono.error(AuthException.tokenExpired());
         }
-        if (!"RS256".equals(header.path("alg").asText())) {
-            log.warn("⚠️ [JWT] Algorithme refusé : {}", header.path("alg").asText());
+        if (!"RS256".equals(header.path("alg").asString())) {
+            log.warn("⚠️ [JWT] Algorithme refusé : {}", header.path("alg").asString());
             return Mono.error(AuthException.tokenExpired());
         }
-        String kid = header.hasNonNull("kid") ? header.get("kid").asText() : null;
+        String kid = header.hasNonNull("kid") ? header.get("kid").asString() : null;
 
         return resolveKey(kid).flatMap(key -> {
             if (hasValidSignature(key, parts)) {
@@ -132,12 +132,12 @@ public class KernelJwtVerifier {
             JsonNode keys = objectMapper.readTree(jwksJson).path("keys");
             Map<String, PublicKey> loaded = new ConcurrentHashMap<>();
             for (JsonNode jwk : keys) {
-                if (!"RSA".equals(jwk.path("kty").asText())) continue;
-                if (jwk.hasNonNull("use") && !"sig".equals(jwk.get("use").asText())) continue;
-                BigInteger modulus = new BigInteger(1, Base64.getUrlDecoder().decode(jwk.path("n").asText()));
-                BigInteger exponent = new BigInteger(1, Base64.getUrlDecoder().decode(jwk.path("e").asText()));
+                if (!"RSA".equals(jwk.path("kty").asString())) continue;
+                if (jwk.hasNonNull("use") && !"sig".equals(jwk.get("use").asString())) continue;
+                BigInteger modulus = new BigInteger(1, Base64.getUrlDecoder().decode(jwk.path("n").asString()));
+                BigInteger exponent = new BigInteger(1, Base64.getUrlDecoder().decode(jwk.path("e").asString()));
                 PublicKey key = KeyFactory.getInstance("RSA").generatePublic(new RSAPublicKeySpec(modulus, exponent));
-                loaded.put(jwk.path("kid").asText(""), key);
+                loaded.put(jwk.path("kid").asString(""), key);
             }
             keysByKid.clear();
             keysByKid.putAll(loaded);

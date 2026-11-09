@@ -108,11 +108,11 @@ public final class FakeDb {
             String name = inv.getMethod().getName();
             switch (name) {
                 case "bind" -> {
-                    bindings.put(String.valueOf(inv.getArgument(0)), inv.getArgument(1));
+                    bindings.put(String.valueOf((Object) inv.getArgument(0)), inv.getArgument(1));
                     return self[0];
                 }
                 case "bindNull" -> {
-                    bindings.put(String.valueOf(inv.getArgument(0)), null);
+                    bindings.put(String.valueOf((Object) inv.getArgument(0)), null);
                     return self[0];
                 }
                 case "fetch" -> {

@@ -31,6 +31,18 @@ class KernelEventConsumerTest {
     }
 
     @Test
+    void kernelBusinessEvent_recordHoldsTypeAndEntityId() {
+        var event = new KernelEventConsumer.KernelBusinessEvent(
+                "ORGANIZATION_SUSPENDED",
+                "5e69f5c5-1f03-41cb-a4a3-d59188f73323",
+                java.util.Map.of("reason", "test"));
+
+        assertEquals("ORGANIZATION_SUSPENDED", event.type());
+        assertTrue(event.entityId().contains("5e69f5c5"));
+        assertEquals("test", event.payload().get("reason"));
+    }
+
+    @Test
     void mapsLegacyKernelShape() {
         String json = "{\"type\":\"RESOURCE_STATUS_CHANGED\",\"entityId\":\"abc\",\"payload\":{\"status\":\"BROKEN\"}}";
         KernelEventConsumer.KernelBusinessEvent event =

@@ -8,7 +8,8 @@ app:
 
 spring:
   application:
-    name: fleet-management
+    # Service id used for registration in Eureka and gateway routing (lb://fleet-service).
+    name: fleet-service
 
   # Boot 4 runs Jackson 3: keep the Jackson 2 serialization defaults so the JSON
   # contract (property order, dates, enums, nulls) stays identical for API clients.
@@ -101,6 +102,17 @@ spring:
 springdoc:
   api-docs:
     version: openapi_3_0
+
+# SERVICE DISCOVERY (Eureka) - disabled unless EUREKA_ENABLED=true, so local runs are unchanged.
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:false}
+    register-with-eureka: ${EUREKA_ENABLED:false}
+    fetch-registry: ${EUREKA_ENABLED:false}
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: ${EUREKA_PREFER_IP:true}
 
 # CONFIG METIER
 application:

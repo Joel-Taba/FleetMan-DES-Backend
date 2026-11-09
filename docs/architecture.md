@@ -54,7 +54,9 @@ Cross-cutting behaviour of the gateway:
 - **Streaming**: the gateway is reactive and streams responses as they arrive. No FleetMan
   endpoint uses SSE today; a future streaming route should set the route metadata
   `response-timeout: -1` so the global response timeout does not cut it.
-- `X-Forwarded-*` headers are added so a backend can rebuild its public URLs.
+- `X-Forwarded-*` headers are not added by default (Spring Cloud Gateway 2025.x only adds them
+  when `spring.cloud.gateway.server.webflux.trusted-proxies` is set). The fleet service builds
+  its public Swagger URL from `FLEET_SERVER_URL`, so this is not needed today.
 
 ## Environment variables
 

@@ -10,7 +10,6 @@ spring:
         webflux:
           # Request headers (Authorization included), query strings and bodies are forwarded
           # untouched. Only hop-by-hop headers are dropped, as required by RFC 7230.
-          # X-Forwarded-* headers are added so the backend can rebuild public URLs.
           httpclient:
             connect-timeout: ${GATEWAY_CONNECT_TIMEOUT_MS:5000}
             # Upper bound for a full response. Streaming (SSE) routes can override it with the
@@ -79,6 +78,9 @@ management:
     health:
       probes:
         enabled: true
+    # Read-only route listing at /actuator/gateway/routes (disabled by default since 2025.x).
+    gateway:
+      access: read-only
 
 ---
 # Development without Eureka: routes target a static URL (the fleet service on 8081).

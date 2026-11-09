@@ -448,8 +448,6 @@ class VehicleServiceTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Disabled("Bug: replaceGallery builds Flux.fromIterable(galleryUrls) before filtering nulls, "
-            + "so a null entry in the gallery list fails with NullPointerException instead of being skipped")
     @DisplayName("Gallery update skips null URLs")
     void gallery_nullEntryIsSkipped() {
         when(local.getLocalDataById(vehicleId)).thenReturn(Mono.just(vehicle("AVAILABLE", null)));

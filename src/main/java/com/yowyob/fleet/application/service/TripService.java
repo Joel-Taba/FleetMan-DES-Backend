@@ -67,7 +67,7 @@ public class TripService implements ManageTripUseCase {
         List<com.yowyob.fleet.domain.model.TripStopRules.StopInput> plan = cmd.stops() != null && !cmd.stops().isEmpty()
             ? cmd.stops()
             : (cmd.destinationLocation() != null && !cmd.destinationLocation().isBlank()
-                ? List.of(new com.yowyob.fleet.domain.model.TripStopRules.StopInput("DELIVERY", cmd.destinationLocation(),
+                ? List.of(new com.yowyob.fleet.domain.model.TripStopRules.StopInput("DELIVERY", cmd.destinationLocation().trim(),
                     cmd.destinationLat(), cmd.destinationLng(), null, null, null, null))
                 : List.of());
         try {

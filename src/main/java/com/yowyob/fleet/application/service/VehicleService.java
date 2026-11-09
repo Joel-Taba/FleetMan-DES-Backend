@@ -577,8 +577,9 @@ public class VehicleService implements ManageVehicleUseCase {
     private Mono<Void> replaceGallery(UUID vehicleId, java.util.List<String> galleryUrls) {
         return galleryRepo.findByVehicleId(vehicleId)
                 .flatMap(img -> galleryRepo.deleteById(img.getId()))
-                .then(Flux.fromIterable(galleryUrls == null ? List.of() : galleryUrls)
-                        .filter(url -> url != null && !url.isBlank())
+                // Filter before Flux.fromIterable: Reactor rejects null elements on emission.
+                .then(Flux.fromIterable(galleryUrls == null ? List.<String>of() : galleryUrls.stream()
+                                .filter(url -> url != null && !url.isBlank()).toList())
                         .concatMap(url -> galleryRepo.save(new VehicleIllustrationImageEntity(UUID.randomUUID(), vehicleId, url, true)))
                         .then());
     }

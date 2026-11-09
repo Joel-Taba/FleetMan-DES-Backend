@@ -119,6 +119,30 @@ class PreventiveMaintenanceServiceTest {
     }
 
     @Test
+    @DisplayName("Without a recorded maintenance, the first reading becomes a fixed km baseline so the alert can fire")
+    void evaluate_anchorsBaselineWhenNoMaintenanceRecorded() {
+        MaintenanceParameterEntity params = new MaintenanceParameterEntity();
+        when(paramRepo.findByVehicleId(vehicleId)).thenReturn(Mono.just(params));
+        when(paramRepo.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        MaintenancePlan p = plan(MaintenancePlan.PlanScope.FLEET, 5000, null);
+        when(planPort.findActiveByFleetId(fleet)).thenReturn(Flux.just(p));
+
+        // First evaluation at 12,000 km: baseline stored, target 17,000 km, too far for an alert.
+        StepVerifier.create(service.evaluatePlansForVehicle(vehicleId)).verifyComplete();
+        assertEquals(0, new BigDecimal("12000").compareTo(params.getLastMaintenanceKm()));
+
+        // Later at 16,800 km the target stays at 17,000 km instead of following the odometer.
+        vehicle(16800f, LocalDate.now().minusDays(200));
+        StepVerifier.create(service.evaluatePlansForVehicle(vehicleId))
+                .assertNext(a -> {
+                    assertEquals(MaintenanceAlert.TriggerType.MILEAGE, a.getTriggerType());
+                    assertEquals(17000f, a.getTargetKm());
+                })
+                .verifyComplete();
+        verify(paramRepo, times(1)).save(any());
+    }
+
+    @Test
     @DisplayName("An existing active alert is refreshed instead of duplicated; vehicles far from thresholds get none")
     void evaluate_existingAndNone() {
         MaintenancePlan p = plan(MaintenancePlan.PlanScope.FLEET, 5000, 365);

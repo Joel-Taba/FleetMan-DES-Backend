@@ -228,17 +228,32 @@ public class PreventiveMaintenanceService implements ManageMaintenancePlanUseCas
         // Kilométrage relevé à la dernière maintenance : base du seuil kilométrique. Il valait
         // toujours 0, la cible était donc recalculée depuis le kilométrage COURANT à chaque
         // évaluation et restait toujours un intervalle plus loin : aucune alerte km.
-        Mono<Float> lastKmMono = maintenanceParamRepo.findByVehicleId(vehicleId)
-                .mapNotNull(p -> p.getLastMaintenanceKm())
-                .map(java.math.BigDecimal::floatValue)
-                .defaultIfEmpty(0f);
+        // Sans maintenance enregistrée, le kilométrage relevé à la première évaluation devient
+        // la base (enregistrée une seule fois) : sinon la cible suivrait le compteur indéfiniment.
+        Mono<java.util.Optional<com.yowyob.fleet.infrastructure.adapters.outbound.persistence.entity.MaintenanceParameterEntity>> paramsMono =
+                maintenanceParamRepo.findByVehicleId(vehicleId).map(java.util.Optional::of)
+                        .defaultIfEmpty(java.util.Optional.empty());
         return vehiclePort.getLocalDataById(vehicleId)
-                .zipWith(lastKmMono)
+                .zipWith(paramsMono)
+                .flatMap(tuple -> {
+                    var vehicle = tuple.getT1();
+                    Float mileage = vehicle.operationalParameters() != null ? vehicle.operationalParameters().mileage() : null;
+                    float currentKm = mileage != null ? mileage : 0f;
+                    var params = tuple.getT2().orElse(null);
+                    if (params == null || params.getLastMaintenanceKm() != null || currentKm <= 0f) {
+                        return Mono.just(tuple);
+                    }
+                    params.setLastMaintenanceKm(java.math.BigDecimal.valueOf(currentKm));
+                    return maintenanceParamRepo.save(params).thenReturn(tuple);
+                })
                 .flatMap(tuple -> {
                     var vehicle = tuple.getT1();
                     float currentKm = 0f;
                     LocalDate lastMaintenanceDate = null;
-                    float lastMaintenanceKm = tuple.getT2();
+                    float lastMaintenanceKm = tuple.getT2()
+                            .map(p -> p.getLastMaintenanceKm())
+                            .map(java.math.BigDecimal::floatValue)
+                            .orElse(0f);
 
                     if (vehicle.operationalParameters() != null) {
                         Float mileage = vehicle.operationalParameters().mileage();

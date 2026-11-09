@@ -97,6 +97,11 @@ spring:
           timeout: 5000
           writetimeout: 5000
 
+# springdoc 3 defaults to OpenAPI 3.1; keep the 3.0 document generated before Boot 4.
+springdoc:
+  api-docs:
+    version: openapi_3_0
+
 # CONFIG METIER
 application:
   # ── Kernel RT-Comops ────────────────────────────────────────────────────────

@@ -1,7 +1,7 @@
 package com.yowyob.fleet.infrastructure.adapters.outbound.external;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.yowyob.fleet.domain.model.GeofencePoint;
 import com.yowyob.fleet.domain.model.GeofenceZone;
 import com.yowyob.fleet.domain.model.Vehicle;

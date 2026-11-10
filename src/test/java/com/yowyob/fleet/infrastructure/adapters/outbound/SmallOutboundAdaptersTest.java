@@ -1,5 +1,11 @@
 package com.yowyob.fleet.infrastructure.adapters.outbound;
 
+import com.yowyob.fleet.infrastructure.messaging.EventHeaders;
+import com.yowyob.fleet.infrastructure.messaging.EventTypes;
+import com.yowyob.fleet.infrastructure.messaging.VersionedEventPublisher;
+import org.mockito.ArgumentCaptor;
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 import com.yowyob.fleet.domain.model.AlertEvent;
 import com.yowyob.fleet.domain.model.AlertRule;
 import com.yowyob.fleet.domain.model.GeofencePoint;
@@ -15,13 +21,11 @@ import com.yowyob.fleet.infrastructure.adapters.outbound.messaging.KafkaOperatio
 import com.yowyob.fleet.infrastructure.adapters.outbound.notification.InAppAlertAdapter;
 import com.yowyob.fleet.infrastructure.config.KernelTokenHolder;
 import com.yowyob.fleet.infrastructure.support.PassThroughCircuitBreaker;
-import org.apache.kafka.clients.producer.RecordMetadata;
-import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.Test;
-import org.springframework.kafka.core.reactive.ReactiveKafkaProducerTemplate;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import reactor.core.publisher.Mono;
-import reactor.kafka.sender.SenderResult;
 import reactor.test.StepVerifier;
 
 import java.math.BigDecimal;
@@ -35,6 +39,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -103,20 +108,23 @@ class SmallOutboundAdaptersTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void kafkaOperationEvents_areKeyedByEntityId() {
-        ReactiveKafkaProducerTemplate<String, Object> producer = mock(ReactiveKafkaProducerTemplate.class);
-        SenderResult<Void> result = mock(SenderResult.class);
-        when(result.recordMetadata()).thenReturn(new RecordMetadata(new TopicPartition("ops", 0), 0, 0, 0, 0, 0));
-        when(producer.send(eq("ops"), anyString(), any())).thenReturn(Mono.just(result));
-        KafkaOperationEventAdapter k = new KafkaOperationEventAdapter(producer);
-        ReflectionTestUtils.setField(k, "operationEventsTopic", "ops");
+    void kafkaOperationEvents_areKeyedByEntityIdAndTyped() {
+        KafkaTemplate<String, Object> producer = mock(KafkaTemplate.class);
+        when(producer.send(any(ProducerRecord.class))).thenReturn(CompletableFuture.completedFuture(null));
+        KafkaOperationEventAdapter k = new KafkaOperationEventAdapter(
+                new VersionedEventPublisher(producer, Duration.ofSeconds(1)), "ops");
         UUID maintenance = UUID.randomUUID();
         UUID incident = UUID.randomUUID();
         var m = new OperationEventPort.MaintenanceCreatedEvent(maintenance, "Brakes", UUID.randomUUID(), "LT-1", null, UUID.randomUUID());
         var i = new OperationEventPort.IncidentReportedEvent(incident, "ACCIDENT", "HIGH", UUID.randomUUID(), "LT-1", null, null, true);
         StepVerifier.create(k.publishMaintenanceCreated(m)).verifyComplete();
         StepVerifier.create(k.publishIncidentReported(i)).verifyComplete();
-        verify(producer).send("ops", maintenance.toString(), m);
-        verify(producer).send("ops", incident.toString(), i);
+        ArgumentCaptor<ProducerRecord<String, Object>> sent = ArgumentCaptor.forClass(ProducerRecord.class);
+        verify(producer, times(2)).send(sent.capture());
+        assertEquals(List.of(maintenance.toString(), incident.toString()),
+                sent.getAllValues().stream().map(ProducerRecord::key).toList());
+        assertEquals(List.of("ops", "ops"), sent.getAllValues().stream().map(ProducerRecord::topic).toList());
+        assertEquals(List.of(EventTypes.MAINTENANCE_CREATED, EventTypes.INCIDENT_REPORTED), sent.getAllValues().stream()
+                .map(r -> EventHeaders.lastValue(r.headers(), EventHeaders.EVENT_TYPE)).toList());
     }
 }

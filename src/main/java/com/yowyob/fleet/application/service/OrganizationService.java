@@ -589,7 +589,7 @@ public class OrganizationService {
     ) {
         String typeLabel = v.getVehicleTypeId() != null ? typeLabels.get(v.getVehicleTypeId()) : null;
         return operationalParameterRepo.findByVehicleId(v.getId())
-                .map(op -> op.getFuelLevel())
+                .mapNotNull(op -> op.getFuelLevel())   // a vehicle may have no fuel level yet
                 .defaultIfEmpty("")
                 .map(fuelLevel -> new OrganizationDtos.OrganizationVehicle(
                         v.getId(),

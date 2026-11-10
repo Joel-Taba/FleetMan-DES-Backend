@@ -10,7 +10,6 @@ import com.yowyob.fleet.infrastructure.config.security.IdempotencyWebFilter;
 import com.yowyob.fleet.infrastructure.config.security.InternalSyncCallMarker;
 import com.yowyob.fleet.infrastructure.config.security.JwtAuthenticationManager;
 import com.yowyob.fleet.infrastructure.support.TestAuth;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.web.server.SecurityWebFilterChain;
@@ -97,23 +96,11 @@ class SecurityConfigTest {
     }
 
     @Test
-    @Disabled("BUG: JwtAuthenticationManager maps AUTH_002/AUTH_003 to new DisabledException(message) without the "
-            + "AuthException cause, so SecurityConfig's failure handler cannot find the DomainException and answers "
-            + "401 AUTH_001 instead of 403 AUTH_002 (locked) / AUTH_003 (deleted): clients cannot tell a locked "
-            + "account from an invalid token.")
     void lockedAccount_mapsToForbiddenWithCode() {
         when(authPort.getUserProfile(any())).thenReturn(Mono.error(AuthException.accountLocked()));
         client().get().uri("/api/v1/vehicles").header("Authorization", "Bearer locked")
                 .exchange().expectStatus().isForbidden()
                 .expectBody().jsonPath("$.code").isEqualTo("AUTH_002");
-    }
-
-    @Test
-    void lockedAccount_currentlyAnswers401WithTheLockMessage() {
-        when(authPort.getUserProfile(any())).thenReturn(Mono.error(AuthException.accountLocked()));
-        client().get().uri("/api/v1/vehicles").header("Authorization", "Bearer locked")
-                .exchange().expectStatus().isUnauthorized()
-                .expectBody().jsonPath("$.detail").isEqualTo(AuthException.accountLocked().getMessage());
     }
 
     @Test

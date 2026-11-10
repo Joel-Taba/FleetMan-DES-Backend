@@ -104,11 +104,14 @@ public class IdempotencyWebFilter implements WebFilter {
 
                     Object bodyObj = parseRequestBody(bodyBytes, request.getHeaders().getContentType());
 
+                    // Branch on whether a record exists, not on the result: handleDuplicate completes
+                    // empty (Mono<Void>), which must not fall through to a second execution.
                     return idempotencyService.find(idempotencyKey, userId)
-                            .flatMap(existing -> handleDuplicate(exchange, existing, bodyObj))
-                            .switchIfEmpty(Mono.defer(() ->
-                                    executeAndRecord(exchange, chain, request, userId, idempotencyKey, method, endpoint, bodyBytes, bodyObj)
-                            ));
+                            .map(java.util.Optional::of)
+                            .defaultIfEmpty(java.util.Optional.empty())
+                            .flatMap(existing -> existing.isPresent()
+                                    ? handleDuplicate(exchange, existing.get(), bodyObj)
+                                    : executeAndRecord(exchange, chain, request, userId, idempotencyKey, method, endpoint, bodyBytes, bodyObj));
                 });
     }
 

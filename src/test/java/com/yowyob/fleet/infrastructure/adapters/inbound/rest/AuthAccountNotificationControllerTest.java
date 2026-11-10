@@ -9,7 +9,6 @@ import com.yowyob.fleet.domain.ports.out.NotificationHistoryRepositoryPort;
 import com.yowyob.fleet.infrastructure.adapters.outbound.external.KernelAuthAdapter;
 import com.yowyob.fleet.infrastructure.support.ControllerClient;
 import com.yowyob.fleet.infrastructure.support.TestAuth;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.core.io.ByteArrayResource;
@@ -100,8 +99,6 @@ class AuthAccountNotificationControllerTest {
     }
 
     @Test
-    @Disabled("BUG: AuthController.register (and login) do not annotate the body with @Valid, so the @NotBlank/@Email/"
-            + "@NotNull constraints declared on RegisterRequest and LoginRequest are never enforced.")
     void register_withInvalidEmailAndNoRoles_isRejected() {
         authClient(mock(AuthPort.class)).post().uri("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"username\":\"\",\"password\":\"\",\"email\":\"not-an-email\"}")

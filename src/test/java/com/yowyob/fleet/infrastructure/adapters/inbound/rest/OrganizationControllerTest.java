@@ -6,7 +6,6 @@ import com.yowyob.fleet.application.service.OrganizationService;
 import com.yowyob.fleet.infrastructure.adapters.inbound.rest.dto.OrganizationDtos;
 import com.yowyob.fleet.infrastructure.support.ControllerClient;
 import com.yowyob.fleet.infrastructure.support.TestAuth;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.MediaType;
@@ -98,9 +97,6 @@ class OrganizationControllerTest {
     }
 
     @Test
-    @Disabled("BUG: OrganizationController list endpoints use flatMapMany(mid -> service.x(orgId, mid))"
-            + ".switchIfEmpty(service.x(orgId, null)). When a FLEET_MANAGER's scoped list is empty, the fallback "
-            + "returns the company-wide list (other managers' vehicles, drivers, trips...), breaking manager scoping.")
     void managerWithNoVehicles_mustNotSeeCompanyWideVehicles() {
         when(org.resolveOrganizationAdminId(any(), any())).thenReturn(Mono.just(company));
         when(org.scopedManagerId(any(), any())).thenReturn(Mono.just(managerLocalId));

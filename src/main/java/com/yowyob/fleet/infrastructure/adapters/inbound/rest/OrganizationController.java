@@ -31,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.Optional;
 import java.util.UUID;
 
 @RestController
@@ -55,8 +56,9 @@ public class OrganizationController {
     ) {
         return organizationService.resolveOrganizationAdminId(auth, adminId)
                 .flatMap(orgId -> organizationService.scopedManagerId(auth, null)
-                        .flatMap(mid -> organizationService.summary(orgId, mid))
-                        .switchIfEmpty(organizationService.summary(orgId, null)));
+                        .map(Optional::of).defaultIfEmpty(Optional.empty())
+                        // Empty scope = admin view of the whole company; a manager always has a scope.
+                        .flatMap(mid -> organizationService.summary(orgId, mid.orElse(null))));
     }
 
     @GetMapping("/kpis")
@@ -68,8 +70,9 @@ public class OrganizationController {
     ) {
         return organizationService.resolveOrganizationAdminId(auth, adminId)
                 .flatMap(orgId -> organizationService.scopedManagerId(auth, null)
-                        .flatMap(mid -> organizationService.kpis(orgId, mid))
-                        .switchIfEmpty(organizationService.kpis(orgId, null)));
+                        .map(Optional::of).defaultIfEmpty(Optional.empty())
+                        // Empty scope = admin view of the whole company; a manager always has a scope.
+                        .flatMap(mid -> organizationService.kpis(orgId, mid.orElse(null))));
     }
 
     @GetMapping("/profile")
@@ -212,8 +215,9 @@ public class OrganizationController {
     ) {
         return organizationService.resolveOrganizationAdminId(auth, adminId)
                 .flatMapMany(orgId -> organizationService.scopedManagerId(auth, null)
-                        .flatMapMany(mid -> organizationService.fleets(orgId, mid))
-                        .switchIfEmpty(organizationService.fleets(orgId, null)));
+                        .map(Optional::of).defaultIfEmpty(Optional.empty())
+                        // Empty scope = admin view of the whole company; a manager always has a scope.
+                        .flatMapMany(mid -> organizationService.fleets(orgId, mid.orElse(null))));
     }
 
     @GetMapping("/vehicles")
@@ -225,8 +229,9 @@ public class OrganizationController {
     ) {
         return organizationService.resolveOrganizationAdminId(auth, adminId)
                 .flatMapMany(orgId -> organizationService.scopedManagerId(auth, null)
-                        .flatMapMany(mid -> organizationService.vehicles(orgId, mid))
-                        .switchIfEmpty(organizationService.vehicles(orgId, null)));
+                        .map(Optional::of).defaultIfEmpty(Optional.empty())
+                        // Empty scope = admin view of the whole company; a manager always has a scope.
+                        .flatMapMany(mid -> organizationService.vehicles(orgId, mid.orElse(null))));
     }
 
     @GetMapping("/vehicles/recent")
@@ -249,8 +254,9 @@ public class OrganizationController {
     ) {
         return organizationService.resolveOrganizationAdminId(auth, adminId)
                 .flatMapMany(orgId -> organizationService.scopedManagerId(auth, null)
-                        .flatMapMany(mid -> organizationService.drivers(orgId, mid))
-                        .switchIfEmpty(organizationService.drivers(orgId, null)));
+                        .map(Optional::of).defaultIfEmpty(Optional.empty())
+                        // Empty scope = admin view of the whole company; a manager always has a scope.
+                        .flatMapMany(mid -> organizationService.drivers(orgId, mid.orElse(null))));
     }
 
     @GetMapping("/managers")
@@ -271,8 +277,9 @@ public class OrganizationController {
     ) {
         return organizationService.resolveOrganizationAdminId(auth, adminId)
                 .flatMap(orgId -> organizationService.scopedManagerId(auth, null)
-                        .flatMap(mid -> organizationService.people(orgId, mid))
-                        .switchIfEmpty(organizationService.people(orgId, null)));
+                        .map(Optional::of).defaultIfEmpty(Optional.empty())
+                        // Empty scope = admin view of the whole company; a manager always has a scope.
+                        .flatMap(mid -> organizationService.people(orgId, mid.orElse(null))));
     }
 
     @GetMapping("/trips")
@@ -285,8 +292,9 @@ public class OrganizationController {
     ) {
         return organizationService.resolveOrganizationAdminId(auth, adminId)
                 .flatMapMany(orgId -> organizationService.scopedManagerId(auth, managerId)
-                        .flatMapMany(mid -> organizationService.trips(orgId, mid))
-                        .switchIfEmpty(organizationService.trips(orgId, null)));
+                        .map(Optional::of).defaultIfEmpty(Optional.empty())
+                        // Empty scope = admin view of the whole company; a manager always has a scope.
+                        .flatMapMany(mid -> organizationService.trips(orgId, mid.orElse(null))));
     }
 
     @GetMapping("/fuel-recharges")
@@ -297,8 +305,9 @@ public class OrganizationController {
     ) {
         return organizationService.resolveOrganizationAdminId(auth, adminId)
                 .flatMapMany(orgId -> organizationService.scopedManagerId(auth, null)
-                        .flatMapMany(mid -> organizationService.fuelRecharges(orgId, mid))
-                        .switchIfEmpty(organizationService.fuelRecharges(orgId, null)));
+                        .map(Optional::of).defaultIfEmpty(Optional.empty())
+                        // Empty scope = admin view of the whole company; a manager always has a scope.
+                        .flatMapMany(mid -> organizationService.fuelRecharges(orgId, mid.orElse(null))));
     }
 
     @GetMapping("/maintenances")
@@ -309,8 +318,9 @@ public class OrganizationController {
     ) {
         return organizationService.resolveOrganizationAdminId(auth, adminId)
                 .flatMapMany(orgId -> organizationService.scopedManagerId(auth, null)
-                        .flatMapMany(mid -> organizationService.maintenances(orgId, mid))
-                        .switchIfEmpty(organizationService.maintenances(orgId, null)));
+                        .map(Optional::of).defaultIfEmpty(Optional.empty())
+                        // Empty scope = admin view of the whole company; a manager always has a scope.
+                        .flatMapMany(mid -> organizationService.maintenances(orgId, mid.orElse(null))));
     }
 
     @GetMapping("/incidents")
@@ -321,8 +331,9 @@ public class OrganizationController {
     ) {
         return organizationService.resolveOrganizationAdminId(auth, adminId)
                 .flatMapMany(orgId -> organizationService.scopedManagerId(auth, null)
-                        .flatMapMany(mid -> organizationService.incidents(orgId, mid))
-                        .switchIfEmpty(organizationService.incidents(orgId, null)));
+                        .map(Optional::of).defaultIfEmpty(Optional.empty())
+                        // Empty scope = admin view of the whole company; a manager always has a scope.
+                        .flatMapMany(mid -> organizationService.incidents(orgId, mid.orElse(null))));
     }
 
     @GetMapping("/zones")
@@ -335,8 +346,9 @@ public class OrganizationController {
     ) {
         return organizationService.resolveOrganizationAdminId(auth, adminId)
                 .flatMapMany(orgId -> organizationService.scopedManagerId(auth, managerId)
-                        .flatMapMany(mid -> organizationService.zones(orgId, mid))
-                        .switchIfEmpty(organizationService.zones(orgId, null)));
+                        .map(Optional::of).defaultIfEmpty(Optional.empty())
+                        // Empty scope = admin view of the whole company; a manager always has a scope.
+                        .flatMapMany(mid -> organizationService.zones(orgId, mid.orElse(null))));
     }
 
     @GetMapping("/history")
@@ -348,7 +360,8 @@ public class OrganizationController {
     ) {
         return organizationService.resolveOrganizationAdminId(auth, adminId)
                 .flatMapMany(orgId -> organizationService.scopedManagerId(auth, null)
-                        .flatMapMany(mid -> organizationService.history(orgId, mid))
-                        .switchIfEmpty(organizationService.history(orgId, null)));
+                        .map(Optional::of).defaultIfEmpty(Optional.empty())
+                        // Empty scope = admin view of the whole company; a manager always has a scope.
+                        .flatMapMany(mid -> organizationService.history(orgId, mid.orElse(null))));
     }
 }

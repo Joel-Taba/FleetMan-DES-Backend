@@ -4,7 +4,6 @@ import tools.jackson.databind.ObjectMapper;
 import com.yowyob.fleet.application.service.IdempotencyService;
 import com.yowyob.fleet.infrastructure.adapters.outbound.persistence.entity.SyncMutationEntity;
 import com.yowyob.fleet.infrastructure.support.TestAuth;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
@@ -143,9 +142,6 @@ class IdempotencyWebFilterTest {
         assertTrue(ex.getResponse().getBodyAsString().block().contains(userId.toString()));
     }
 
-    @Disabled("BUG: IdempotencyWebFilter.processAuthenticated chains switchIfEmpty(executeAndRecord) after "
-            + "flatMap(handleDuplicate), which returns an empty Mono<Void>; a duplicate request is therefore "
-            + "executed again by the controller after the stored response / 422 is written.")
     @Test
     void duplicateWithSamePayload_replaysStoredResponseWithoutCallingChain() {
         SyncMutationEntity stored = new SyncMutationEntity();
@@ -163,9 +159,6 @@ class IdempotencyWebFilterTest {
         verify(service, never()).save(any(), any(), any(), any(), any(), anyInt(), any(), any());
     }
 
-    @Disabled("BUG: IdempotencyWebFilter.processAuthenticated chains switchIfEmpty(executeAndRecord) after "
-            + "flatMap(handleDuplicate), which returns an empty Mono<Void>; a duplicate request is therefore "
-            + "executed again by the controller after the stored response / 422 is written.")
     @Test
     void duplicateWithDifferentPayload_isRejected422() {
         SyncMutationEntity stored = new SyncMutationEntity();

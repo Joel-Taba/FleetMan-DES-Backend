@@ -68,7 +68,7 @@ public class JwtAuthenticationManager implements ReactiveAuthenticationManager {
         if (ex instanceof AuthException auth) {
             return switch (auth.getBusinessCode()) {
                 case "AUTH_005" -> new CredentialsExpiredException(auth.getMessage(), auth);
-                case "AUTH_002", "AUTH_003" -> new DisabledException(auth.getMessage());
+                case "AUTH_002", "AUTH_003" -> new DisabledException(auth.getMessage(), auth);
                 default -> new BadCredentialsException(auth.getMessage(), auth);
             };
         }

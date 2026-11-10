@@ -1,6 +1,6 @@
 package com.yowyob.fleet.infrastructure.adapters.outbound.external;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yowyob.fleet.domain.ports.out.ExternalOrganizationPort;
 import com.yowyob.fleet.infrastructure.adapters.outbound.external.client.KernelAuthApiClient.ApiResponse;
 import com.yowyob.fleet.infrastructure.adapters.outbound.external.client.KernelOrganizationApiClient;

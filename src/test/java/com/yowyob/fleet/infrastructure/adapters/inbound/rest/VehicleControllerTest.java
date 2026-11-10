@@ -1,6 +1,6 @@
 package com.yowyob.fleet.infrastructure.adapters.inbound.rest;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yowyob.fleet.application.service.AccessScopeService;
 import com.yowyob.fleet.application.service.ResourceAccessService;
 import com.yowyob.fleet.application.service.VehicleOperationalJournal;

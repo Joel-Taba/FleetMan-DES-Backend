@@ -1,6 +1,6 @@
 package com.yowyob.fleet.infrastructure.config.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yowyob.fleet.application.service.IdempotencyService;
 import com.yowyob.fleet.infrastructure.adapters.outbound.persistence.entity.SyncMutationEntity;
 import com.yowyob.fleet.infrastructure.support.TestAuth;

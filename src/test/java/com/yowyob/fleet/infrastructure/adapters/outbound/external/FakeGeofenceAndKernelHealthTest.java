@@ -4,7 +4,7 @@ import com.yowyob.fleet.infrastructure.adapters.inbound.health.KernelHealthIndic
 import com.yowyob.fleet.infrastructure.config.KernelTokenHolder;
 import com.yowyob.fleet.infrastructure.support.StubExchange;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.actuate.health.Status;
+import org.springframework.boot.health.contributor.Status;
 import org.springframework.http.HttpStatus;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;

@@ -19,6 +19,13 @@ import com.yowyob.fleet.infrastructure.adapters.outbound.external.client.Notific
 import com.yowyob.fleet.infrastructure.adapters.outbound.persistence.entity.VehicleLocalEntity;
 import com.yowyob.fleet.infrastructure.adapters.outbound.persistence.repository.VehicleLocalR2dbcRepository;
 import com.yowyob.fleet.infrastructure.support.FakeDatabaseClient;
+import com.yowyob.fleet.infrastructure.messaging.EventCodec;
+import com.yowyob.fleet.infrastructure.messaging.EventEnvelope;
+import com.yowyob.fleet.infrastructure.messaging.EventTypes;
+import com.yowyob.fleet.infrastructure.messaging.VersionedEventPublisher;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.record.TimestampType;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import reactor.core.publisher.Flux;
@@ -27,6 +34,7 @@ import reactor.core.publisher.Mono;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -163,20 +171,28 @@ class ScheduledJobsTest {
         when(push.sendNotification(any())).thenReturn(Mono.empty());
         OperationEventConsumer consumer = new OperationEventConsumer(history, push);
 
-        consumer.handleOperationEvent(new OperationEventPort.MaintenanceCreatedEvent(UUID.randomUUID(), "Brakes",
-                UUID.randomUUID(), null, null, managerId));
-        consumer.handleOperationEvent(new OperationEventPort.IncidentReportedEvent(UUID.randomUUID(), "ACCIDENT", "HIGH",
-                UUID.randomUUID(), "LT-1", null, managerId, true));
-        consumer.handleOperationEvent(new OperationEventPort.IncidentReportedEvent(UUID.randomUUID(), "BREAKDOWN", "LOW",
-                UUID.randomUUID(), null, null, managerId, false));
+        consumer.handleOperationEvent(wire(EventTypes.MAINTENANCE_CREATED, new OperationEventPort.MaintenanceCreatedEvent(UUID.randomUUID(), "Brakes",
+                UUID.randomUUID(), null, null, managerId)));
+        consumer.handleOperationEvent(wire(EventTypes.INCIDENT_REPORTED, new OperationEventPort.IncidentReportedEvent(UUID.randomUUID(), "ACCIDENT", "HIGH",
+                UUID.randomUUID(), "LT-1", null, managerId, true)));
+        consumer.handleOperationEvent(wire(EventTypes.INCIDENT_REPORTED, new OperationEventPort.IncidentReportedEvent(UUID.randomUUID(), "BREAKDOWN", "LOW",
+                UUID.randomUUID(), null, null, managerId, false)));
         // Without a manager or with an unknown payload nothing is sent.
-        consumer.handleOperationEvent(new OperationEventPort.MaintenanceCreatedEvent(UUID.randomUUID(), "X", null, null, null, null));
-        consumer.handleOperationEvent(new OperationEventPort.IncidentReportedEvent(UUID.randomUUID(), "X", "LOW", null, null, null, null, false));
-        consumer.handleOperationEvent("unknown");
+        consumer.handleOperationEvent(wire(EventTypes.MAINTENANCE_CREATED, new OperationEventPort.MaintenanceCreatedEvent(UUID.randomUUID(), "X", null, null, null, null)));
+        consumer.handleOperationEvent(wire(EventTypes.INCIDENT_REPORTED, new OperationEventPort.IncidentReportedEvent(UUID.randomUUID(), "X", "LOW", null, null, null, null, false)));
+        consumer.handleOperationEvent(new ConsumerRecord<>("operation-events-topic", 0, 1L, "k", "\"unknown\""));
 
         ArgumentCaptor<SendNotificationRequest> c = ArgumentCaptor.forClass(SendNotificationRequest.class);
         verify(push, times(3)).sendNotification(c.capture());
         assertEquals(List.of(8, 10, 9), c.getAllValues().stream().map(SendNotificationRequest::templateId).toList());
         assertEquals(List.of(managerId.toString()), c.getAllValues().get(0).to());
+    }
+
+    /** Builds the record as the versioned producer puts it on the wire. */
+    private static ConsumerRecord<String, String> wire(String type, Object event) {
+        ProducerRecord<String, Object> produced = VersionedEventPublisher.toRecord("operation-events-topic", "k",
+                EventEnvelope.of(type, 1, null, null, event));
+        return new ConsumerRecord<>(produced.topic(), 0, 7L, -1L, TimestampType.CREATE_TIME, -1, -1,
+                produced.key(), EventCodec.toJson(produced.value()), produced.headers(), Optional.empty());
     }
 }

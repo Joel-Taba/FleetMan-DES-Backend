@@ -1,6 +1,6 @@
 package com.yowyob.fleet.infrastructure.adapters.outbound.external;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yowyob.fleet.domain.exception.DocumentException;
 import com.yowyob.fleet.infrastructure.adapters.outbound.kernel.exception.KernelException;
 import com.yowyob.fleet.infrastructure.config.KernelTokenHolder;

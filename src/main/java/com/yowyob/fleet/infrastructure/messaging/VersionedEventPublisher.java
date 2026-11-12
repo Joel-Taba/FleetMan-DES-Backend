@@ -5,6 +5,7 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.springframework.kafka.core.KafkaTemplate;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.time.Duration;
 import java.util.Objects;
@@ -39,7 +40,10 @@ public class VersionedEventPublisher {
 
     /** Publishes an already-built envelope. Never emits an error. */
     public Mono<Void> publish(String topic, String key, EventEnvelope<?> envelope) {
+        // KafkaTemplate.send() is not purely asynchronous: creating the producer and waiting for
+        // the topic metadata block the calling thread. Keep that off the Netty event loop.
         return Mono.fromFuture(() -> producer.send(toRecord(topic, key, envelope)))
+                .subscribeOn(Schedulers.boundedElastic())
                 .timeout(timeout)
                 .doOnSuccess(result -> log.debug("Event {} v{} ({}) published on {}",
                         envelope.eventType(), envelope.eventVersion(), envelope.eventId(), topic))

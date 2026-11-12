@@ -20,7 +20,10 @@ Activation:
 - Producing: `application.kafka.mode` (`KAFKA_MODE`, default `fake`). `fake` only logs events, `real`
   publishes them on Kafka. `application.kafka.publish-timeout` (default `5s`) bounds every publish.
 - `OperationEventConsumer`: active when `spring.kafka.bootstrap-servers` is set and the Kafka
-  auto-configuration is enabled (the `local` profile disables it).
+  auto-configuration is enabled. The default `local` profile disables it (and sets an empty bootstrap
+  list), so `KAFKA_MODE=real` alone only produces. To produce and consume against the local broker
+  (`docker compose up -d fleet-kafka`, `localhost:9092`), run with
+  `SPRING_PROFILES_ACTIVE=integration,demo KAFKA_MODE=real`.
 - `KernelEventConsumer`: `application.kafka.kernel-events.enabled` (`KAFKA_KERNEL_EVENTS_ENABLED`).
 
 ## 2. Envelope (version 1)
@@ -190,7 +193,9 @@ There is no dead-letter topic yet: rejected records are only logged (see open po
 `VersionedEventPublisher` is the single entry point for producing events:
 
 - builds the envelope (fresh `eventId`, `occurredAt = now`, `source = fleetman`) and the headers;
-- sends with a timeout (`application.kafka.publish-timeout`, default 5 s);
+- sends with a timeout (`application.kafka.publish-timeout`, default 5 s). The producer's
+  `max.block.ms` follows the same value and the send runs off the Netty event loop, so a broker that is
+  down never blocks request threads (without this, `send()` waited 60 s for metadata);
 - never emits an error: failures and timeouts are logged at ERROR and swallowed. Business services
   additionally subscribe to the publish separately from the main flow, so a Kafka outage never blocks
   or fails a user operation.

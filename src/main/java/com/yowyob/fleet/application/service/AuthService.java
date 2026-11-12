@@ -49,11 +49,25 @@ public class AuthService implements AuthUseCase {
     private Mono<String> resolveIdentifier(String identifier) {
         String raw = identifier == null ? "" : identifier.trim();
         if (!PHONE_IDENTIFIER.matcher(raw).matches()) return Mono.just(raw);
-        String phone = raw.replaceAll("[^0-9+]", "");
+        String phone = normalizePhone(raw);
         return userRepo.findDriversByPhone(phone)
             .take(2)
             .collectList()
             .map(list -> list.size() == 1 && list.get(0).getUsername() != null ? list.get(0).getUsername() : raw);
+    }
+
+    /**
+     * Phones are stored in international format (+237XXXXXXXXX). A local 9-digit Cameroonian
+     * number or one starting with 237 / 00237 is completed so drivers can type it as they know it.
+     */
+    static String normalizePhone(String raw) {
+        String digits = raw.replaceAll("[^0-9+]", "");
+        if (digits.startsWith("+")) return digits;
+        String only = digits.replace("+", "");
+        if (only.startsWith("00237") && only.length() == 14) return "+" + only.substring(2);
+        if (only.startsWith("237") && only.length() == 12) return "+" + only;
+        if (only.length() == 9) return "+237" + only;
+        return digits;
     }
 
     @Override

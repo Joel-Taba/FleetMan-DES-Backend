@@ -205,6 +205,14 @@ public class TripException extends DomainException {
         );
     }
 
+    public static TripException incompleteLoadAddition() {
+        return new TripException(
+            "Un chargement ajouté doit avoir une description et une quantité supérieure à zéro.",
+            HttpStatus.BAD_REQUEST,
+            "TRP_040"
+        );
+    }
+
     public static TripException detailNotInTrip() {
         return new TripException(
             "Cette ligne de chargement n'appartient pas au manifeste du trajet.",

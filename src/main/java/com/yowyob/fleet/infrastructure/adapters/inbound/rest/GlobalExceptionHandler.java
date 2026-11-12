@@ -55,11 +55,16 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(WebExchangeBindException.class)
     public ProblemDetail handleValidationException(WebExchangeBindException ex) {
+        // The detail is shown to users as is: messages only, no technical field names.
         String details = ex.getBindingResult().getFieldErrors().stream()
-                .map(e -> e.getField() + ": " + e.getDefaultMessage())
-                .collect(Collectors.joining(", "));
+                .map(e -> e.getDefaultMessage())
+                .distinct()
+                .collect(Collectors.joining(" "));
         ProblemDetail problem = problemFor(HttpStatus.BAD_REQUEST, details);
         problem.setTitle("Validation Failed");
+        java.util.Map<String, String> fields = new java.util.LinkedHashMap<>();
+        ex.getBindingResult().getFieldErrors().forEach(e -> fields.putIfAbsent(e.getField(), e.getDefaultMessage()));
+        problem.setProperty("fields", fields);
         return problem;
     }
 
@@ -70,12 +75,20 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ServerWebInputException.class)
     public ProblemDetail handleServerWebInputException(ServerWebInputException ex) {
         log.warn("📥 Invalid request input : {}", ex.getMessage());
+        var parameter = ex.getMethodParameter();
+        if (parameter != null && parameter.hasParameterAnnotation(org.springframework.web.bind.annotation.RequestBody.class)) {
+            ProblemDetail problem = problemFor(HttpStatus.BAD_REQUEST, "Le contenu de la requête est manquant ou illisible.");
+            problem.setTitle("Invalid Request Body");
+            return problem;
+        }
         ProblemDetail problem = problemFor(
                 HttpStatus.BAD_REQUEST,
                 "Paramètre de requête invalide : " + ex.getReason()
         );
         problem.setTitle("Invalid Request Parameter");
-        problem.setProperty("hint", "Vérifiez les paramètres page (≥0), size (1-200), sort.");
+        if (parameter != null && parameter.hasParameterAnnotation(org.springframework.web.bind.annotation.RequestParam.class)) {
+            problem.setProperty("hint", "Vérifiez les paramètres page (≥0), size (1-200), sort.");
+        }
         return problem;
     }
 

@@ -90,10 +90,9 @@ class ExpenseControllerTest {
     void createExpense_invalidBody_isRejected() {
         client(TestAuth.manager(me)).post().uri("/api/v1/budget/expenses").contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"expenseType\":\"TOLL\",\"amount\":-5}").exchange().expectStatus().isBadRequest()
-                .expectBody().jsonPath("$.detail").value(d -> {
-                    assertTrue(d.toString().contains("amount"));
-                    assertTrue(d.toString().contains("vehicleId"));
-                });
+                .expectBody()
+                .jsonPath("$.fields.amount").exists()
+                .jsonPath("$.fields.vehicleId").exists();
     }
 
     @Test

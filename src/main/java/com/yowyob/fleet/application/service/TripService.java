@@ -867,6 +867,12 @@ public class TripService implements ManageTripUseCase {
                     return Mono.error(TripException.notDeparted());
                 }
                 String changeType = "REMOVE".equalsIgnoreCase(input.changeType()) ? "REMOVE" : "ADD";
+                // An added load must say what it is and how much: an empty line cannot be approved.
+                if ("ADD".equals(changeType)
+                        && (input.description() == null || input.description().isBlank()
+                            || input.quantity() == null || input.quantity() <= 0)) {
+                    return Mono.error(TripException.incompleteLoadAddition());
+                }
                 Mono<Void> stopCheck = input.stopId() == null || "REMOVE".equals(changeType)
                     ? Mono.empty()
                     : stopService.stopForNewLine(tripId, input.stopId())

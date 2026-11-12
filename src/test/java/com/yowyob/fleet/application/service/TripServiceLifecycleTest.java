@@ -509,6 +509,15 @@ class TripServiceLifecycleTest {
         UUID stop = UUID.randomUUID();
         MissionSubmissionInput addAtStop = new MissionSubmissionInput("ADD", null, "CARGO", "boxes", 2, null, null, stop);
         StepVerifier.create(service.submitMissionComplement(t.getId(), driverId, addAtStop)).expectError(DomainException.class).verify();
+        // An added load needs a description and a positive quantity.
+        for (MissionSubmissionInput empty : new MissionSubmissionInput[]{
+                new MissionSubmissionInput("ADD", null, "CARGO", null, 2, null, null, null),
+                new MissionSubmissionInput("ADD", null, "CARGO", "  ", 2, null, null, null),
+                new MissionSubmissionInput("ADD", null, "CARGO", "boxes", 0, null, null, null),
+                new MissionSubmissionInput("ADD", null, "CARGO", "boxes", null, null, null, null)}) {
+            StepVerifier.create(service.submitMissionComplement(t.getId(), driverId, empty))
+                    .expectErrorSatisfies(e -> assertCode(e, "TRP_040")).verify();
+        }
     }
 
     @Test

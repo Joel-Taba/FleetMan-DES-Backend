@@ -85,12 +85,10 @@ class TripControllerTest {
                 .exchange().expectStatus().isBadRequest()
                 .expectBody()
                 .jsonPath("$.title").isEqualTo("Validation Failed")
-                .jsonPath("$.detail").value(d -> {
-                    String s = d.toString();
-                    org.junit.jupiter.api.Assertions.assertTrue(s.contains("vehicleId"));
-                    org.junit.jupiter.api.Assertions.assertTrue(s.contains("departureFuelIndex"));
-                    org.junit.jupiter.api.Assertions.assertTrue(s.contains("stops[0].location"));
-                });
+                .jsonPath("$.fields.vehicleId").exists()
+                .jsonPath("$.fields.departureFuelIndex").exists()
+                .jsonPath("$.fields['stops[0].location']").exists()
+                .jsonPath("$.detail").value(d -> org.junit.jupiter.api.Assertions.assertFalse(d.toString().contains("vehicleId:")));
         verifyNoInteractions(trips);
     }
 

@@ -58,15 +58,17 @@ class GlobalExceptionHandlerTest {
         ProblemDetail p = handler.handleValidationException(new WebExchangeBindException(param, result));
         assertEquals(400, p.getStatus());
         assertEquals("Validation Failed", p.getTitle());
-        assertEquals("name: must not be blank, size: must be positive", p.getDetail());
+        // Users read the detail: messages only; field names are kept apart for clients.
+        assertEquals("must not be blank must be positive", p.getDetail());
+        assertEquals(java.util.Map.of("name", "must not be blank", "size", "must be positive"), p.getProperties().get("fields"));
     }
 
     @Test
-    void serverWebInput_maps400WithHint() {
+    void serverWebInput_maps400WithoutPaginationHintWhenNotAQueryParameter() {
         ProblemDetail p = handler.handleServerWebInputException(new ServerWebInputException("bad page"));
         assertEquals(400, p.getStatus());
         assertTrue(p.getDetail().endsWith("bad page"));
-        assertNotNull(p.getProperties().get("hint"));
+        assertTrue(p.getProperties() == null || p.getProperties().get("hint") == null);
     }
 
     @Test

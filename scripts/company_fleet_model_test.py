@@ -74,6 +74,10 @@ fleet = lambda n: sql(f"select id from fleet.fleets where name='{n}' and deleted
 GAROUA, YAOUNDE, DOUALA = fleet("Flotte Garoua"), fleet("Flotte Yaoundé"), fleet("Flotte Douala")
 saved_company = sql(f"select plan_id||'|'||subscription_status||'|'||coalesce(subscription_start::text,'')||'|'||"
                     f"coalesce(subscription_end::text,'')||'|'||coalesce(billing_cycle,'') from fleet.companies where id='{COMPANY}'")
+# The scenario is written for the free offer (1 fleet, no KPI); the demo company may be on another plan.
+# The saved subscription is restored in the finally block.
+sql(f"update fleet.companies set plan_id=(select id from fleet.subscription_plans where name='Découverte' and is_active), "
+    f"subscription_status='ACTIVE', subscription_end=null, billing_cycle=null where id='{COMPANY}'")
 saved_fleets = sql("select json_agg(json_build_object('id', id, 'm', manager_id)) from fleet.fleets")
 saved_status = sql("select json_agg(json_build_object('id', fm.user_id, 's', fm.account_status, 'r', fm.suspension_reason, "
                    "'a', u.is_active)) from fleet.fleet_managers fm join fleet.users u on u.id = fm.user_id")

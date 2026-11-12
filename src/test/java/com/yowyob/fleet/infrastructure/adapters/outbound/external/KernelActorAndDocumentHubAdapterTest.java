@@ -69,6 +69,22 @@ class KernelActorAndDocumentHubAdapterTest {
         StepVerifier.create(new KernelRoleRegistry(admin, tokens, "t", "o", Map.of()).resolve("FLEET_DRIVER")).verifyComplete();
     }
 
+    @Test
+    void roleRegistry_doesNotCacheAFailedLookup() {
+        when(tokens.getValidAccessToken()).thenReturn(Mono.just("sys"));
+        when(admin.listRoles(anyString(), anyString(), anyString()))
+                .thenReturn(Mono.error(new IllegalStateException("kernel unreachable")))
+                .thenReturn(Mono.just(ok(List.of(new KernelAdminApiClient.RoleDto(roleId, "FLEET_DRIVER", "Driver", "TENANT")))));
+        KernelRoleRegistry registry = new KernelRoleRegistry(admin, tokens, "t", "o", Map.of());
+
+        // Kernel unreachable (typically at startup): no role this time...
+        StepVerifier.create(registry.resolve("FLEET_DRIVER")).verifyComplete();
+        // ...but the next account creation asks again instead of reusing the empty answer for 30 minutes.
+        StepVerifier.create(registry.resolve("FLEET_DRIVER")).expectNext(roleId).verifyComplete();
+        StepVerifier.create(registry.resolve("FLEET_DRIVER")).expectNext(roleId).verifyComplete();
+        verify(admin, times(2)).listRoles(anyString(), anyString(), anyString());
+    }
+
     // ── Actor provisioning ────────────────────────────────────────────────
 
     private KernelActorAdapter actorAdapter() {

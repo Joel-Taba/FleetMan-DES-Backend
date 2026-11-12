@@ -132,15 +132,16 @@ try:
     s, r = call("POST", "/api/v1/messages/mine", {"body": "   "}, DRV)
     check("message vide refusé", s == 400, f"({s})")
 
-    print("5. Fiche chauffeur modifiée par le gestionnaire")
+    # Since the driver life cycle overhaul, personal details (identity, phone, licence, photo) are edited by the
+    # driver alone ("Mon profil"): the manager keeps the status and the fleet only.
+    print("5. Fiche chauffeur : les coordonnées restent au chauffeur")
     new_phone = "+237677000999" if saved_phone != "+237677000999" else "+237677000998"
     s, d = call("PUT", f"/api/v1/drivers/{BELLA}", {"phone": new_phone}, MGR)
-    check("téléphone modifié par le gestionnaire", s == 200, f"({s} {d.get('code') if isinstance(d, dict) else ''})")
+    check("téléphone modifié par le gestionnaire → refusé", s == 403 and isinstance(d, dict) and d.get("code") == "DRV_025",
+          f"({s} {d.get('code') if isinstance(d, dict) else ''})")
+    check("le téléphone de la chauffeuse est inchangé", sql(f"select coalesce(phone, '') from fleet.users where id='{BELLA}'") == saved_phone)
     n = notifs(DRV, "DRIVER_PROFILE_UPDATED", driverId=BELLA)
-    check("chauffeuse prévenue (DRIVER_PROFILE_UPDATED, téléphone)", len(n) == 1 and "téléphone" in n[0].get("message", ""), f"({len(n)})")
-    s, d = call("PUT", f"/api/v1/drivers/{BELLA}", {"phone": new_phone}, MGR)
-    n = notifs(DRV, "DRIVER_PROFILE_UPDATED", driverId=BELLA)
-    check("réenregistrement sans changement : pas de nouvelle notification", s == 200 and len(n) == 1, f"({s} {len(n)})")
+    check("aucune notification de modification de fiche", len(n) == 0, f"({len(n)})")
 finally:
     sql(f"delete from fleet.driver_messages where fleet_id='{DOUALA}' and created_at > '{mark_msg}'")
     sql(f"delete from fleet.notifications where created_at > '{mark}' and (data like '%MESSAGE_RECEIVED%' or data like '%DRIVER_PROFILE_UPDATED%')")

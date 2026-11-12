@@ -61,10 +61,17 @@ def code(r):
     return r.get("code") if isinstance(r, dict) else None
 
 
-def login(identifier):
-    s, d = call("POST", "/api/v1/auth/login", {"identifier": identifier, "password": PW})
-    time.sleep(1)
-    return d["accessToken"] if s == 200 else None
+def login(identifier, attempts=4):
+    """Username login; the shared Kernel is sometimes unavailable for a moment (AUTH_006, 5xx): try again."""
+    for i in range(attempts):
+        s, d = call("POST", "/api/v1/auth/login", {"identifier": identifier, "password": PW})
+        time.sleep(1)
+        if s == 200 and isinstance(d, dict) and d.get("accessToken"):
+            return d["accessToken"]
+        if s < 500:
+            return None
+        time.sleep(5)
+    return None
 
 
 ADMIN, MGR, DRV = login("adminfleet"), login("manager.dupont"), login("driver.bella")
@@ -81,6 +88,9 @@ last_month = (datetime.date.today().replace(day=1) - datetime.timedelta(days=1))
 last_expense = sql("select coalesce(max(created_at), 'epoch') from fleet.expenses")
 last_budget = sql("select coalesce(max(created_at), 'epoch') from fleet.budgets")
 saved_fleet = sql(f"select coalesce(monthly_budget::text,'') from fleet.fleets where id='{DOUALA}'")
+# The envelope of the month may already exist: the admin's change then updates it, so it is restored at the end.
+saved_envelope = sql(f"select id||'|'||amount from fleet.budgets where scope='FLEET' and entity_id='{DOUALA}' and budget_month='{month}'")
+last_event = sql("select coalesce(max(created_at), 'epoch') from fleet.budget_events")
 saved_threshold = sql(f"select expense_approval_threshold from fleet.companies where id='{COMPANY}'")
 saved_bella = sql(f"select coalesce(assigned_vehicle_id::text,'') from fleet.drivers where user_id='{BELLA}'")
 # driver.bella conduit DL-203-FF le temps de l'essai (un chauffeur déclare sur le véhicule qu'il conduit).
@@ -159,6 +169,9 @@ try:
 finally:
     sql(f"delete from fleet.expenses where created_at > '{last_expense}'")
     sql(f"delete from fleet.budgets where created_at > '{last_budget}'")
+    sql(f"delete from fleet.budget_events where created_at > '{last_event}'")
+    if saved_envelope:
+        sql(f"update fleet.budgets set amount={saved_envelope.split('|')[1]} where id='{saved_envelope.split('|')[0]}'")
     sql(f"update fleet.fleets set monthly_budget=nullif('{saved_fleet}','')::numeric where id='{DOUALA}'")
     sql(f"update fleet.companies set expense_approval_threshold={saved_threshold} where id='{COMPANY}'")
     sql(f"update fleet.drivers set assigned_vehicle_id=nullif('{saved_bella}','')::uuid where user_id='{BELLA}'")

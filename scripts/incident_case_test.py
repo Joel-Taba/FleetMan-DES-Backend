@@ -65,10 +65,17 @@ def code(r):
     return r.get("code") if isinstance(r, dict) else None
 
 
-def login(identifier):
-    s, d = call("POST", "/api/v1/auth/login", {"identifier": identifier, "password": PW})
-    time.sleep(1)
-    return d["accessToken"] if s == 200 else None
+def login(identifier, attempts=4):
+    """Username login; the shared Kernel is sometimes unavailable for a moment (AUTH_006, 5xx): try again."""
+    for i in range(attempts):
+        s, d = call("POST", "/api/v1/auth/login", {"identifier": identifier, "password": PW})
+        time.sleep(1)
+        if s == 200 and isinstance(d, dict) and d.get("accessToken"):
+            return d["accessToken"]
+        if s < 500:
+            return None
+        time.sleep(5)
+    return None
 
 
 MGR, DRV, OTHER = login("manager.dupont"), login("driver.bella"), login("driver.nana")
@@ -77,6 +84,13 @@ V = sql("select id from fleet.vehicles where license_plate='DL-203-FF'")
 BASE = "/api/v1/operations/incidents"
 saved_vehicle = sql(f"select status from fleet.vehicles where id='{V}'")
 saved_bella = sql(f"select coalesce(assigned_vehicle_id::text,'') from fleet.drivers where user_id='{BELLA}'")
+# The scenario is written for the free offer; the demo company may be on another plan: the free plan is set
+# for the run and the saved subscription restored in the finally block.
+COMPANY = sql("select id from fleet.users where username='adminfleet'")
+saved_company = sql(f"select plan_id||'|'||subscription_status||'|'||coalesce(subscription_start::text,'')||'|'||"
+                    f"coalesce(subscription_end::text,'')||'|'||coalesce(billing_cycle,'') from fleet.companies where id='{COMPANY}'")
+sql(f"update fleet.companies set plan_id=(select id from fleet.subscription_plans where name='Découverte' and is_active), "
+    f"subscription_status='ACTIVE', subscription_end=null, billing_cycle=null where id='{COMPANY}'")
 saved_plan = sql("select p.name from fleet.companies c join fleet.subscription_plans p on p.id=c.plan_id "
                  "join fleet.users u on u.id=c.id where u.username='adminfleet'")
 marks = {t: sql(f"select coalesce(max(created_at), 'epoch') from fleet.{t}") for t in ("notifications", "maintenances") if t == "notifications"}
@@ -252,6 +266,10 @@ try:
     resp2 = sql(f"select count(*) from fleet.incidents i join fleet.incident_cases c on c.incident_id=i.id where i.driver_id='{BELLA}' and c.responsibility='DRIVER'")
     check("responsabilité du chauffeur : comptée pour le score", s == 200 and int(resp2) == int(resp) + 1, f"({s} {resp2})")
 finally:
+    plan_id, plan_status, plan_start, plan_end, plan_cycle = (saved_company.split("|") + [""] * 5)[:5]
+    sql(f"update fleet.companies set plan_id='{plan_id}', subscription_status='{plan_status}', "
+        f"subscription_start=nullif('{plan_start}','')::date, subscription_end=nullif('{plan_end}','')::date, "
+        f"billing_cycle=nullif('{plan_cycle}','') where id='{COMPANY}'")
     if ids:
         lst = ",".join(f"'{i}'" for i in ids)
         sql(f"""

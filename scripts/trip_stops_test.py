@@ -65,10 +65,17 @@ def code(r):
     return r.get("code") if isinstance(r, dict) else None
 
 
-def login(identifier):
-    s, d = call("POST", "/api/v1/auth/login", {"identifier": identifier, "password": PW})
-    time.sleep(1)
-    return d["accessToken"] if s == 200 else None
+def login(identifier, attempts=4):
+    """Username login; the shared Kernel is sometimes unavailable for a moment (AUTH_006, 5xx): try again."""
+    for i in range(attempts):
+        s, d = call("POST", "/api/v1/auth/login", {"identifier": identifier, "password": PW})
+        time.sleep(1)
+        if s == 200 and isinstance(d, dict) and d.get("accessToken"):
+            return d["accessToken"]
+        if s < 500:
+            return None
+        time.sleep(5)
+    return None
 
 
 def content(page):

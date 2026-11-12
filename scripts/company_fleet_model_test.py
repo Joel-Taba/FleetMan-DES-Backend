@@ -60,10 +60,17 @@ def code(r):
     return r.get("code") if isinstance(r, dict) else None
 
 
-def login(identifier):
-    s, d = call("POST", "/api/v1/auth/login", {"identifier": identifier, "password": PW})
-    time.sleep(1)
-    return d["accessToken"] if s == 200 else None
+def login(identifier, attempts=4):
+    """Username login; the shared Kernel is sometimes unavailable for a moment (AUTH_006, 5xx): try again."""
+    for i in range(attempts):
+        s, d = call("POST", "/api/v1/auth/login", {"identifier": identifier, "password": PW})
+        time.sleep(1)
+        if s == 200 and isinstance(d, dict) and d.get("accessToken"):
+            return d["accessToken"]
+        if s < 500:
+            return None
+        time.sleep(5)
+    return None
 
 
 ADMIN = login("adminfleet")
@@ -78,6 +85,7 @@ saved_company = sql(f"select plan_id||'|'||subscription_status||'|'||coalesce(su
 # The saved subscription is restored in the finally block.
 sql(f"update fleet.companies set plan_id=(select id from fleet.subscription_plans where name='Découverte' and is_active), "
     f"subscription_status='ACTIVE', subscription_end=null, billing_cycle=null where id='{COMPANY}'")
+saved_events = sql("select coalesce(max(created_at), 'epoch') from fleet.subscription_events")
 saved_fleets = sql("select json_agg(json_build_object('id', id, 'm', manager_id)) from fleet.fleets")
 saved_status = sql("select json_agg(json_build_object('id', fm.user_id, 's', fm.account_status, 'r', fm.suspension_reason, "
                    "'a', u.is_active)) from fleet.fleet_managers fm join fleet.users u on u.id = fm.user_id")
@@ -161,6 +169,7 @@ finally:
         f"subscription_start=nullif('{start}','')::date, subscription_end=nullif('{end}','')::date, "
         f"billing_cycle=nullif('{cycle}','') where id='{COMPANY}'")
     sql(f"delete from fleet.subscription_orders where company_id='{COMPANY}'")
+    sql(f"delete from fleet.subscription_events where company_id='{COMPANY}' and created_at > '{saved_events}'")
     for f in json.loads(saved_fleets or "[]"):
         m = "NULL" if f["m"] is None else f"'{f['m']}'"
         sql(f"update fleet.fleets set manager_id={m} where id='{f['id']}'")

@@ -58,6 +58,9 @@ public class GlobalExceptionHandler {
         // The detail is shown to users as is: messages only, no technical field names.
         String details = ex.getBindingResult().getFieldErrors().stream()
                 .map(e -> e.getDefaultMessage())
+                .filter(java.util.Objects::nonNull)
+                .map(String::trim)
+                .map(m -> m.matches(".*[.!?]$") ? m : m + ".")
                 .distinct()
                 .collect(Collectors.joining(" "));
         ProblemDetail problem = problemFor(HttpStatus.BAD_REQUEST, details);

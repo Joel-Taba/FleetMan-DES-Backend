@@ -59,7 +59,7 @@ class GlobalExceptionHandlerTest {
         assertEquals(400, p.getStatus());
         assertEquals("Validation Failed", p.getTitle());
         // Users read the detail: messages only; field names are kept apart for clients.
-        assertEquals("must not be blank must be positive", p.getDetail());
+        assertEquals("must not be blank. must be positive.", p.getDetail());
         assertEquals(java.util.Map.of("name", "must not be blank", "size", "must be positive"), p.getProperties().get("fields"));
     }
 

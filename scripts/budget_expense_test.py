@@ -87,6 +87,7 @@ last_month = (datetime.date.today().replace(day=1) - datetime.timedelta(days=1))
 # l'application (heure locale) diffèrent, un « now() » effaçait aussi des données antérieures.
 last_expense = sql("select coalesce(max(created_at), 'epoch') from fleet.expenses")
 last_budget = sql("select coalesce(max(created_at), 'epoch') from fleet.budgets")
+notif_mark = sql("select coalesce(max(created_at), 'epoch') from fleet.notifications")
 saved_fleet = sql(f"select coalesce(monthly_budget::text,'') from fleet.fleets where id='{DOUALA}'")
 # The envelope of the month may already exist: the admin's change then updates it, so it is restored at the end.
 saved_envelope = sql(f"select id||'|'||amount from fleet.budgets where scope='FLEET' and entity_id='{DOUALA}' and budget_month='{month}'")
@@ -167,6 +168,7 @@ try:
     s, r = call("DELETE", f"/api/v1/budget/expenses/{e1['id']}", token=MGR)
     check("dépense approuvée non supprimable", s == 422 and code(r) == "BDG_027", f"({s} {code(r)})")
 finally:
+    sql(f"delete from fleet.notifications where created_at > '{notif_mark}' and data like '%EXPENSE_%'")
     sql(f"delete from fleet.expenses where created_at > '{last_expense}'")
     sql(f"delete from fleet.budgets where created_at > '{last_budget}'")
     sql(f"delete from fleet.budget_events where created_at > '{last_event}'")

@@ -87,6 +87,7 @@ saved_vehicles = sql("select json_agg(row_to_json(v)) from (select id, status, s
 saved_drivers = sql("select json_agg(row_to_json(d)) from (select user_id, status, left_at, left_reason, hire_date, assigned_vehicle_id "
                     f"from fleet.drivers where user_id in ('{D['driver.bella']}','{D['driver.mvogo']}','{D['driver.meke']}')) d")
 created_trips = []
+notif_mark = sql("select coalesce(max(created_at), 'epoch') from fleet.notifications")
 # Données de démonstration (pièces en règle ajoutées le 03/11, plannings de démo) : écrites avant cet
 # essai, elles faussent ses hypothèses. Mises de côté le temps de l'essai, restaurées dans finally.
 parked_docs = sql("select coalesce(string_agg(id::text, ','), '') from fleet.documents where is_current "
@@ -258,6 +259,8 @@ try:
     s, r = call("POST", f"/api/v1/drivers/{D['driver.mvogo']}/reinstate", token=M)
     check("réintégration", s == 200 and r.get("status") == "ACTIVE", f"({s} {r.get('status')})")
 finally:
+    sql(f"delete from fleet.notifications where created_at > '{notif_mark}' and (data like '%ABSENCE_%' or data like '%DRIVER_LEFT%' "
+        f"or data like '%DRIVER_REINSTATED%' or data like '%VEHICLE_ASSIGNED%' or data like '%VEHICLE_UNASSIGNED%' or data like '%TRIP_%')")
     # Tout trajet créé pendant l'essai (y compris un trajet accepté à tort) est supprimé.
     sql(f"delete from fleet.trip_details where trip_id in (select id from fleet.trips where created_at > '{last_trip}'); "
         f"delete from fleet.trips where created_at > '{last_trip}'")

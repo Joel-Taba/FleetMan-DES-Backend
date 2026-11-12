@@ -184,7 +184,7 @@ finally:
         sql(f"update fleet.drivers set fleet_id='{fleet}', assigned_vehicle_id={repr(vehicle) if vehicle else 'NULL'} where user_id='{who}'")
         if vehicle:
             sql(f"update fleet.vehicles set current_driver_id='{who}' where id='{vehicle}'")
-    sql(f"delete from fleet.notifications where created_at > '{since}' and (data like '%DRIVER_FLEET_CHANGED%' or data like '%TRIP_%' "
+    sql(f"delete from fleet.notifications where created_at > '{since}' and (data like '%DRIVER_FLEET_CHANGED%' or data like '%VEHICLE_UNASSIGNED%' or data like '%TRIP_%' "
         f"or data like '%Essai séparation%')")
 
 print(f"\n{sum(results)}/{len(results)} vérifications réussies")

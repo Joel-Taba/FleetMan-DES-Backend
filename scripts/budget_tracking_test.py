@@ -82,6 +82,7 @@ today = datetime.date.today()
 month = today.replace(day=1).isoformat()
 marks = {t: sql(f"select coalesce(max(created_at), 'epoch') from fleet.{t}") for t in ("expenses", "budgets", "budget_events")}
 saved_plan = sql(f"select plan_id||'|'||subscription_status from fleet.companies where id='{COMPANY}'")
+notif_mark = sql("select coalesce(max(created_at), 'epoch') from fleet.notifications")
 saved_fleet = sql(f"select coalesce(monthly_budget::text,'') from fleet.fleets where id='{DOUALA}'")
 saved_bella = sql(f"select coalesce(assigned_vehicle_id::text,'') from fleet.drivers where user_id='{BELLA}'")
 saved_budget = sql(f"select id||'|'||amount from fleet.budgets where scope='FLEET' and entity_id='{DOUALA}' and budget_month='{month}'")
@@ -195,6 +196,7 @@ try:
     check("budget supprimé : le journal reste", s == 204 and int(kept) >= 1, f"({s} {kept})")
     created_budgets.remove(VB)
 finally:
+    sql(f"delete from fleet.notifications where created_at > '{notif_mark}' and data like '%EXPENSE_%'")
     fleet_saved = f"'{saved_fleet}'" if saved_fleet else "NULL"
     sql(f"""
         delete from fleet.expenses where created_at > '{marks['expenses']}' and description = 'Essai 061';

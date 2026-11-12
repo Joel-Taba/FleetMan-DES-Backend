@@ -314,8 +314,11 @@ class FuelAndBudgetServiceTest {
             Budget created = store.values().iterator().next();
             assertEquals(new BigDecimal("1000000"), created.getAmount());
             Budget existing = envelope("800000");
+            int budgetsBefore = store.size();
             StepVerifier.create(service.ensureFleetEnvelope(fleet)).verifyComplete();
             assertEquals(new BigDecimal("1000000"), existing.getAmount());
+            // Aligning an existing envelope must not also create a second one (unique per fleet and month).
+            assertEquals(budgetsBefore, store.size());
             db.on("SELECT manager_id, monthly_budget", row("manager_id", manager, "monthly_budget", new BigDecimal("100000")));
             StepVerifier.create(service.ensureFleetEnvelope(fleet)).expectError(BudgetException.class).verify();
             db.on("SELECT manager_id, monthly_budget", row("manager_id", manager, "monthly_budget", BigDecimal.ZERO));

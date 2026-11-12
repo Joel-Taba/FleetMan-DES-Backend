@@ -248,8 +248,22 @@ public class BudgetService implements ManageBudgetUseCase {
                     if (amount == null || amount.signum() <= 0 || managerId == null) {
                         return Mono.<Void>empty();
                     }
+                    // The update branch completes empty (Mono<Void>): a switchIfEmpty placed after it would
+                    // also run the creation and hit the unique constraint. Branch on an Optional instead.
                     return budgetPersistence.findByEntityAndMonth(Budget.BudgetScope.FLEET, fleetId, month)
-                            .flatMap(existing -> {
+                            .map(java.util.Optional::of)
+                            .defaultIfEmpty(java.util.Optional.empty())
+                            .flatMap(found -> {
+                                if (found.isEmpty()) {
+                                    return budgetPersistence.save(new Budget(null, Budget.BudgetScope.FLEET,
+                                                    fleetId, managerId, month, amount, BigDecimal.ZERO, Budget.AlertLevel.NORMAL,
+                                                    false, false, "Enveloppe mensuelle de la flotte", null, null))
+                                            .flatMap(saved -> journal.record(saved, "CREATED", null, amount, null,
+                                                            "Enveloppe mensuelle de la flotte")
+                                                    .then(recalculateConsumed(saved.getId())))
+                                            .then();
+                                }
+                                Budget existing = found.get();
                                 // L'enveloppe du mois suit l'enveloppe récurrente, sans descendre sous la
                                 // somme déjà répartie entre les véhicules.
                                 return vehicleBudgetsTotal(fleetId, month, null).flatMap(allocated -> {
@@ -267,14 +281,7 @@ public class BudgetService implements ManageBudgetUseCase {
                                             .then(journal.recordLevelChange(existing, previousLevel, null))
                                             .then(recalculateConsumed(existing.getId())).then();
                                 });
-                            })
-                            .switchIfEmpty(Mono.defer(() -> budgetPersistence.save(new Budget(null, Budget.BudgetScope.FLEET,
-                                            fleetId, managerId, month, amount, BigDecimal.ZERO, Budget.AlertLevel.NORMAL,
-                                            false, false, "Enveloppe mensuelle de la flotte", null, null))
-                                    .flatMap(saved -> journal.record(saved, "CREATED", null, amount, null,
-                                                    "Enveloppe mensuelle de la flotte")
-                                            .then(recalculateConsumed(saved.getId())))
-                                    .then()));
+                            });
                 });
     }
 

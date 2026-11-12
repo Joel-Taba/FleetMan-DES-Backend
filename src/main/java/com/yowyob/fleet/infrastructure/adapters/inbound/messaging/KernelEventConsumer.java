@@ -107,7 +107,11 @@ public class KernelEventConsumer {
                                 user.setActive(false);
                                 return userRepository.save(user);
                             }))
-                    .doOnSuccess(u -> log.info("⛔ Flotte suspendue (org Kernel {}) : manager désactivé", orgId))
+                    .doOnSuccess(u -> {
+                        // Empty when nothing local matches the Kernel id: nothing was updated.
+                        if (u != null) log.info("⛔ Flotte suspendue (org Kernel {}) : manager désactivé", orgId);
+                        else log.debug("Kernel event ignored: no local record for {}", orgId);
+                    })
                     .subscribe();
         } catch (Exception e) {
             log.warn("ORGANIZATION_SUSPENDED ignoré : {}", e.getMessage());
@@ -125,7 +129,11 @@ public class KernelEventConsumer {
                         vehicle.setStatus(newStatus);
                         return vehicleRepository.save(vehicle);
                     })
-                    .doOnSuccess(v -> log.info("🔄 Statut véhicule {} mis à jour → {}", resourceId, newStatus))
+                    .doOnSuccess(v -> {
+                        // Empty when nothing local matches the Kernel id: nothing was updated.
+                        if (v != null) log.info("🔄 Statut véhicule {} mis à jour → {}", resourceId, newStatus);
+                        else log.debug("Kernel event ignored: no local record for {}", resourceId);
+                    })
                     .subscribe();
         } catch (Exception e) {
             log.warn("RESOURCE_STATUS_CHANGED ignoré : {}", e.getMessage());
@@ -141,7 +149,11 @@ public class KernelEventConsumer {
                                 user.setActive(false);
                                 return userRepository.save(user);
                             }))
-                    .doOnSuccess(u -> log.info("⛔ Acteur Kernel {} désactivé : compte conducteur suspendu", actorId))
+                    .doOnSuccess(u -> {
+                        // Empty when nothing local matches the Kernel id: nothing was updated.
+                        if (u != null) log.info("⛔ Acteur Kernel {} désactivé : compte conducteur suspendu", actorId);
+                        else log.debug("Kernel event ignored: no local record for {}", actorId);
+                    })
                     .subscribe();
         } catch (Exception e) {
             log.warn("ACTOR_DEACTIVATED ignoré : {}", e.getMessage());

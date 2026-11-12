@@ -1,4 +1,4 @@
-"""Essai : permis de conduire et effets des incidents (backend fake-auth, port 8081).
+"""Essai : permis de conduire et effets des incidents (port 8081, connexion réelle de manager.dupont ; jeton factice en repli).
 
 1. Permis : un chauffeur dont le permis ne couvre que B est refusé sur un camion (DRV_011),
    puis accepté une fois la catégorie C ajoutée.
@@ -16,7 +16,26 @@ import urllib.error
 import urllib.request
 
 B = "http://localhost:8081"
-H = {"Authorization": "Bearer fake-token-manager1@fleetman.cm", "Content-Type": "application/json"}
+def _manager_token():
+    """Real login of manager.dupont (DEMO_PASSWORD from .env); falls back to the fake-auth token."""
+    import os, time
+    env = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".env")
+    pw = next((l.split("=", 1)[1].strip() for l in open(env, encoding="utf-8") if l.startswith("DEMO_PASSWORD=")), None)
+    for _ in range(4):
+        req = urllib.request.Request(B + "/api/v1/auth/login", method="POST", headers={"Content-Type": "application/json"},
+                                     data=json.dumps({"identifier": "manager.dupont", "password": pw}).encode())
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                d = json.loads(r.read())
+                return (d.get("data") or d)["accessToken"]
+        except urllib.error.HTTPError as e:
+            if e.code < 500:
+                break
+            time.sleep(5)
+    return "fake-token-manager1@fleetman.cm"
+
+
+H = {"Authorization": "Bearer " + _manager_token(), "Content-Type": "application/json"}
 
 
 def call(method, path, body=None):
@@ -68,30 +87,42 @@ created_trips = []
 # plan Pro le temps de l'essai, restauré à la fin.
 COMPANY = sql(f"select company_id from fleet.fleets where id='{truck['fleetId']}'")
 saved_plan = sql(f"select plan_id||'|'||subscription_status from fleet.companies where id='{COMPANY}'")
-sql(f"update fleet.companies set plan_id=(select id from fleet.subscription_plans where name='Pro' and is_active), "
-    f"subscription_status='ACTIVE' where id='{COMPANY}'")
-sql(f"insert into fleet.documents (id, target_type, target_id, doc_type, doc_number, license_categories, expiry_date, file_url, "
-    f"review_status, is_current, created_at, updated_at) values (gen_random_uuid(), 'DRIVER', '{driver_id}', 'DRIVING_LICENSE', "
-    f"'TEST-INC-LIC', 'B', current_date + 400, '/api/v1/files/test-inc.pdf', 'APPROVED', TRUE, now(), now())")
-
-# Depuis la migration 055, un véhicule doit être en règle (assurance, visite technique,
-# carte grise) pour partir : pièces de test temporaires, supprimées à la fin.
-for vid in {truck["id"], other_vehicle["id"]}:
-    for doc in ("INSURANCE", "TECHNICAL_CONTROL", "REGISTRATION"):
-        sql(f"insert into fleet.documents (id, target_type, target_id, doc_type, doc_number, expiry_date, file_url, review_status, "
-            f"is_current, created_at, updated_at) values (gen_random_uuid(), 'VEHICLE', '{vid}', '{doc}', 'TEST-INC-{doc}', "
-            f"current_date + 400, '/api/v1/files/test-inc.pdf', 'APPROVED', TRUE, now(), now())")
-
+parked_licence = ""
 try:
+    sql(f"update fleet.companies set plan_id=(select id from fleet.subscription_plans where name='Pro' and is_active), "
+        f"subscription_status='ACTIVE' where id='{COMPANY}'")
+    # One current licence per driver (uq_documents_current): the driver's own licence is set aside during the test
+    # and restored in finally.
+    parked_licence = sql(f"select coalesce(string_agg(id::text, ','), '') from fleet.documents where target_type='DRIVER' "
+                         f"and target_id='{driver_id}' and doc_type='DRIVING_LICENSE' and is_current")
+    if parked_licence:
+        sql("update fleet.documents set is_current=false where id in (" + ",".join(repr(x) for x in parked_licence.split(",")) + ")")
+    sql(f"insert into fleet.documents (id, target_type, target_id, doc_type, doc_number, license_categories, expiry_date, file_url, "
+        f"review_status, is_current, created_at, updated_at) values (gen_random_uuid(), 'DRIVER', '{driver_id}', 'DRIVING_LICENSE', "
+        f"'TEST-INC-LIC', 'B', current_date + 400, '/api/v1/files/test-inc.pdf', 'APPROVED', TRUE, now(), now())")
+
+    # Depuis la migration 055, un véhicule doit être en règle (assurance, visite technique,
+    # carte grise) pour partir : pièces de test temporaires, supprimées à la fin.
+    for vid in {truck["id"], other_vehicle["id"]}:
+        parked_vehicle = sql(f"select coalesce(string_agg(id::text, ','), '') from fleet.documents where target_type='VEHICLE' "
+                             f"and target_id='{vid}' and doc_type in ('INSURANCE','TECHNICAL_CONTROL','REGISTRATION') and is_current")
+        if parked_vehicle:
+            sql("update fleet.documents set is_current=false where id in (" + ",".join(repr(x) for x in parked_vehicle.split(",")) + ")")
+            parked_licence = ",".join(x for x in (parked_licence, parked_vehicle) if x)
+        for doc in ("INSURANCE", "TECHNICAL_CONTROL", "REGISTRATION"):
+            sql(f"insert into fleet.documents (id, target_type, target_id, doc_type, doc_number, expiry_date, file_url, review_status, "
+                f"is_current, created_at, updated_at) values (gen_random_uuid(), 'VEHICLE', '{vid}', '{doc}', 'TEST-INC-{doc}', "
+                f"current_date + 400, '/api/v1/files/test-inc.pdf', 'APPROVED', TRUE, now(), now())")
+
     print("1. Permis de conduire")
     sql(f"update fleet.documents set license_categories='B' "
-        f"where target_id='{driver_id}' and doc_type='DRIVING_LICENSE'")
+        f"where target_id='{driver_id}' and doc_type='DRIVING_LICENSE' and doc_number='TEST-INC-LIC'")
     body = {"vehicleId": truck["id"], "driverId": driver_id, "startDate": day, "startTime": "08:00:00",
             "scheduledReturnDatetime": f"{day}T12:00:00", "departureKmIndex": 1000, "departureFuelIndex": 30, "destinationLocation": "Essai"}
     s, r = call("POST", "/api/v1/trips", body)
     check("permis B seul sur un camion → refusé", s == 422 and r.get("code") == "DRV_011", f"({s} {r.get('code')})")
     sql(f"update fleet.documents set license_categories='B,C' "
-        f"where target_id='{driver_id}' and doc_type='DRIVING_LICENSE'")
+        f"where target_id='{driver_id}' and doc_type='DRIVING_LICENSE' and doc_number='TEST-INC-LIC'")
     s, r = call("POST", "/api/v1/trips", body)
     if check("permis B,C sur un camion → accepté", s in (200, 201), f"({s})"):
         created_trips.append(r["id"])
@@ -125,7 +156,7 @@ try:
     check("remise en service manuelle refusée", s == 409 and r.get("code") == "VHC_012", f"({s} {r.get('code')})")
 
     sql(f"update fleet.documents set license_categories='B,C,D' "
-        f"where target_id='{driver_id}' and doc_type='DRIVING_LICENSE'")
+        f"where target_id='{driver_id}' and doc_type='DRIVING_LICENSE' and doc_number='TEST-INC-LIC'")
     s, t = call("PATCH", f"/api/v1/trips/{trip['id']}/vehicle", {"newVehicleId": other_vehicle["id"]})
     check("véhicule de remplacement → mission reprise", s == 200 and not t.get("interrupted")
           and t.get("resumedAt"), f"({s} {t.get('code') if s >= 400 else ''})")
@@ -137,6 +168,8 @@ try:
     check("véhicule d'origine de nouveau disponible", status == "AVAILABLE", f"({status})")
 finally:
     sql("delete from fleet.documents where doc_number like 'TEST-INC-%'")
+    if parked_licence:
+        sql("update fleet.documents set is_current=true where id in (" + ",".join(repr(x) for x in parked_licence.split(",")) + ")")
     # Remise en état : trajets, incident d'essai, dépenses auto, permis et statuts.
     for trip_id in created_trips:
         sql(f"delete from fleet.trips where id='{trip_id}'")

@@ -1,4 +1,4 @@
-"""Essai R6 : demandes concurrentes sur le même véhicule / créneau (backend fake-auth, port 8081).
+"""Essai R6 : demandes concurrentes sur le même véhicule / créneau (port 8081, connexion réelle de manager.dupont ; jeton factice en repli).
 
 Envoie N demandes simultanées (trajets puis affectations) sur le même véhicule et le même
 créneau, avec des chauffeurs différents : une seule doit réussir, les autres être refusées
@@ -8,7 +8,26 @@ créneau, avec des chauffeurs différents : une seule doit réussir, les autres 
 import json, sys, threading, urllib.request, urllib.error, datetime, collections, subprocess
 
 B = "http://localhost:8081"
-H = {"Authorization": "Bearer fake-token-manager1@fleetman.cm", "Content-Type": "application/json"}
+def _manager_token():
+    """Real login of manager.dupont (DEMO_PASSWORD from .env); falls back to the fake-auth token."""
+    import os, time
+    env = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".env")
+    pw = next((l.split("=", 1)[1].strip() for l in open(env, encoding="utf-8") if l.startswith("DEMO_PASSWORD=")), None)
+    for _ in range(4):
+        req = urllib.request.Request(B + "/api/v1/auth/login", method="POST", headers={"Content-Type": "application/json"},
+                                     data=json.dumps({"identifier": "manager.dupont", "password": pw}).encode())
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                d = json.loads(r.read())
+                return (d.get("data") or d)["accessToken"]
+        except urllib.error.HTTPError as e:
+            if e.code < 500:
+                break
+            time.sleep(5)
+    return "fake-token-manager1@fleetman.cm"
+
+
+H = {"Authorization": "Bearer " + _manager_token(), "Content-Type": "application/json"}
 N = 8
 
 

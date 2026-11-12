@@ -287,7 +287,11 @@ resilience4j:
       kernel-kyc:
         timeoutDuration: 180s
       kernel-actor:
-        timeoutDuration: 10s
+        # Provisioning a driver chains three Kernel calls (create actor, link to the
+        # organization, assign the role). With a 10s budget a slow Kernel cut the chain
+        # before the role assignment: the driver account existed but every request was
+        # answered 403 (token without any FleetMan role).
+        timeoutDuration: 45s
       kernel-notification:
         timeoutDuration: 10s
 

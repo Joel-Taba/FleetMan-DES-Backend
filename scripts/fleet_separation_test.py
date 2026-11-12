@@ -74,6 +74,11 @@ NANA, BELLA = uid("driver.nana"), uid("driver.bella")
 CHRISTELLE, MOUSSA = uid("demo.christelle.ngono"), uid("demo.moussa.abdoulaye")
 V_DLA, V_YDE = vid("DL-203-FF"), vid("YT-103-EE")
 since = sql("select now()::timestamp")
+# Driver with upcoming shifts outside Douala (seed dates slide: picked at run time, Moussa as a fallback).
+BUSY = sql(f"select a.driver_id from fleet.assignments a join fleet.drivers d on d.user_id = a.driver_id "
+           f"where a.start_datetime > now() and a.status = 'PENDING' and d.fleet_id in ('{YDE}', '{fid('Flotte Garoua')}') "
+           f"group by a.driver_id order by count(*) desc limit 1") or MOUSSA
+saved_busy = sql(f"select fleet_id || '|' || coalesce(assigned_vehicle_id::text, '') from fleet.drivers where user_id='{BUSY}'")
 saved_christelle = sql(f"select fleet_id || '|' || coalesce(assigned_vehicle_id::text, '') from fleet.drivers where user_id='{CHRISTELLE}'")
 day = datetime.date.today() + datetime.timedelta(days=52)
 while day.weekday() >= 5:
@@ -131,7 +136,7 @@ try:
     check("incident avec un chauffeur d'une autre flotte → refusé", s == 422 and code(r) == "DRV_026", f"({s} {code(r)})")
 
     print("5. Changement de flotte d'un chauffeur")
-    s, r = call("PUT", f"/api/v1/drivers/{MOUSSA}", {"fleetId": DLA}, MGR)
+    s, r = call("PUT", f"/api/v1/drivers/{BUSY}", {"fleetId": DLA}, MGR)
     check("chauffeur avec des postes à venir → changement refusé", s == 409 and code(r) == "DRV_006", f"({s} {code(r)})")
     s, r = call("PUT", f"/api/v1/drivers/{CHRISTELLE}", {"fleetId": DLA}, MGR)
     moved = sql(f"select fleet_id || '|' || coalesce(assigned_vehicle_id::text, '') from fleet.drivers where user_id='{CHRISTELLE}'")
@@ -174,10 +179,11 @@ finally:
             sql(f"update fleet.drivers set assigned_vehicle_id='{V_MOVE}' where user_id='{saved_move_driver}'")
     for t in trips:
         sql(f"delete from fleet.trip_details where trip_id='{t}'; delete from fleet.trip_stops where trip_id='{t}'; delete from fleet.trips where id='{t}'")
-    fleet, vehicle = (saved_christelle.split("|") + [""])[:2]
-    sql(f"update fleet.drivers set fleet_id='{fleet}', assigned_vehicle_id={repr(vehicle) if vehicle else 'NULL'} where user_id='{CHRISTELLE}'")
-    if vehicle:
-        sql(f"update fleet.vehicles set current_driver_id='{CHRISTELLE}' where id='{vehicle}'")
+    for who, saved in ((CHRISTELLE, saved_christelle), (BUSY, saved_busy)):
+        fleet, vehicle = (saved.split("|") + [""])[:2]
+        sql(f"update fleet.drivers set fleet_id='{fleet}', assigned_vehicle_id={repr(vehicle) if vehicle else 'NULL'} where user_id='{who}'")
+        if vehicle:
+            sql(f"update fleet.vehicles set current_driver_id='{who}' where id='{vehicle}'")
     sql(f"delete from fleet.notifications where created_at > '{since}' and (data like '%DRIVER_FLEET_CHANGED%' or data like '%TRIP_%' "
         f"or data like '%Essai séparation%')")
 

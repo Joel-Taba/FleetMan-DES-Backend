@@ -88,6 +88,8 @@ sql("insert into fleet.documents (id, target_type, target_id, doc_type, doc_numb
     "where not exists (select 1 from fleet.documents x where x.target_type = 'DRIVER' and x.target_id = d.user_id "
     "and x.doc_type = 'DRIVING_LICENSE' and x.is_current)")
 
+notif_mark = subprocess.run(["docker", "exec", "-i", "fleet-management-db", "sh", "-c", 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At'],
+                            input="select coalesce(max(created_at), 'epoch') from fleet.notifications", capture_output=True, text=True).stdout.strip()
 day = (datetime.date.today() + datetime.timedelta(days=5)).isoformat()
 created_trips, created_assignments = [], []
 
@@ -118,4 +120,5 @@ for tid in created_trips:
 for aid in created_assignments:
     sql(f"delete from fleet.assignments where id='{aid}';")
 sql("delete from fleet.documents where doc_number like 'TEST-R6-%';")
+sql(f"delete from fleet.notifications where created_at > '{notif_mark}' and (data like '%TRIP_%' or data like '%SHIFT_%');")
 print(f"↺ {vehicle['licensePlate']} : {len(created_trips)} trajet(s) et {len(created_assignments)} affectation(s) d'essai supprimés")

@@ -83,6 +83,11 @@ driver_id = driver.get("userId") or driver.get("id")
 other_vehicle = next(v for v in vehicles if v["fleetId"] == truck["fleetId"] and v["id"] != truck["id"])
 day = (datetime.date.today() + datetime.timedelta(days=5)).isoformat()
 created_trips = []
+# Trips are removed by SQL at the end (never closed), so the driver/vehicle link a departure sets is restored by hand.
+saved_link = sql(f"select coalesce(assigned_vehicle_id::text, '') from fleet.drivers where user_id='{driver_id}'")
+saved_current = {v: sql(f"select coalesce(current_driver_id::text, '') from fleet.vehicles where id='{v}'")
+                 for v in (truck["id"], other_vehicle["id"])}
+notif_mark = sql("select coalesce(max(created_at), 'epoch') from fleet.notifications")
 # Les entreprises démarrent sur l'offre gratuite (migration 056), sans déclaration d'incident :
 # plan Pro le temps de l'essai, restauré à la fin.
 COMPANY = sql(f"select company_id from fleet.fleets where id='{truck['fleetId']}'")
@@ -167,6 +172,10 @@ try:
     status = sql(f"select status from fleet.vehicles where id='{truck['id']}'")
     check("véhicule d'origine de nouveau disponible", status == "AVAILABLE", f"({status})")
 finally:
+    sql(f"update fleet.drivers set assigned_vehicle_id={repr(saved_link) if saved_link else 'NULL'} where user_id='{driver_id}'")
+    for vid_, cur in saved_current.items():
+        sql(f"update fleet.vehicles set current_driver_id={repr(cur) if cur else 'NULL'} where id='{vid_}'")
+    sql(f"delete from fleet.notifications where created_at > '{notif_mark}' and user_id='{driver_id}'")
     sql("delete from fleet.documents where doc_number like 'TEST-INC-%'")
     if parked_licence:
         sql("update fleet.documents set is_current=true where id in (" + ",".join(repr(x) for x in parked_licence.split(",")) + ")")

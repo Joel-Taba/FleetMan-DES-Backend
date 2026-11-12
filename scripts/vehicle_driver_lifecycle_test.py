@@ -103,7 +103,10 @@ if parked_shifts:
 # chauffeurs, visite technique expirée sur DL-201-CC (contrôle de conformité), le temps de l'essai.
 sql("insert into fleet.documents (id, target_type, target_id, doc_type, doc_number, license_categories, expiry_date, file_url, "
     "review_status, is_current, created_at, updated_at) select gen_random_uuid(), 'DRIVER', d.user_id, 'DRIVING_LICENSE', 'TEST-055-LIC', "
-    "'B,C,D', current_date + 400, '/api/v1/files/test-055.pdf', 'APPROVED', TRUE, now(), now() from fleet.drivers d")
+    "'B,C,D', current_date + 400, '/api/v1/files/test-055.pdf', 'APPROVED', TRUE, now(), now() from fleet.drivers d "
+    # Only one current licence per driver (uq_documents_current): drivers who kept their own licence are skipped.
+    "where not exists (select 1 from fleet.documents x where x.target_type = 'DRIVER' and x.target_id = d.user_id "
+    "and x.doc_type = 'DRIVING_LICENSE' and x.is_current)")
 sql(f"insert into fleet.documents (id, target_type, target_id, doc_type, doc_number, expiry_date, file_url, review_status, is_current, "
     f"created_at, updated_at) values (gen_random_uuid(), 'VEHICLE', '{V['DL-201-CC']}', 'TECHNICAL_CONTROL', 'TEST-055-VT', "
     f"current_date - 30, '/api/v1/files/test-055.pdf', 'APPROVED', TRUE, now(), now())")
@@ -135,9 +138,10 @@ try:
     check("véhicule thermique sans réservoir → refusé", s == 400 and code(r) == "VHC_019", f"({s} {code(r)})")
     s, r = call("POST", "/api/v1/vehicles", {**base, "vehicleTypeId": VAN, "licensePlate": "dl 203 ff"}, M)
     check("plaque « dl 203 ff » = DL-203-FF → refusée", s == 409 and code(r) == "VHC_001", f"({s} {code(r)})")
+    # Drivers now join through self-registration (driver_registration_test): the manager no longer creates accounts.
     s, r = call("POST", "/api/v1/drivers", {"fleetId": FLEET, "firstName": "Test", "lastName": "Sans Tel",
                                            "licenceNumber": "TEST-055"}, M)
-    check("chauffeur sans téléphone → refusé", s == 400 and code(r) == "DRV_017", f"({s} {code(r)})")
+    check("le gestionnaire ne crée plus de compte chauffeur", s == 403, f"({s} {code(r)})")
 
     print("2. Caractéristiques techniques conservées")
     s, r = call("PUT", f"/api/v1/vehicles/{V['DL-203-FF']}",

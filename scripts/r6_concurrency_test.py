@@ -65,7 +65,9 @@ for doc in ("INSURANCE", "TECHNICAL_CONTROL", "REGISTRATION"):
         f"'/api/v1/files/TEST-R6.pdf', 'APPROVED', TRUE, now(), now())")
 sql("insert into fleet.documents (id, target_type, target_id, doc_type, doc_number, license_categories, expiry_date, file_url, "
     "review_status, is_current, created_at, updated_at) select gen_random_uuid(), 'DRIVER', d.user_id, 'DRIVING_LICENSE', 'TEST-R6-LIC', 'B,C,D', "
-    "current_date + 400, '/api/v1/files/TEST-R6.pdf', 'APPROVED', TRUE, now(), now() from fleet.drivers d")
+    "current_date + 400, '/api/v1/files/TEST-R6.pdf', 'APPROVED', TRUE, now(), now() from fleet.drivers d "
+    "where not exists (select 1 from fleet.documents x where x.target_type = 'DRIVER' and x.target_id = d.user_id "
+    "and x.doc_type = 'DRIVING_LICENSE' and x.is_current)")
 
 day = (datetime.date.today() + datetime.timedelta(days=5)).isoformat()
 created_trips, created_assignments = [], []

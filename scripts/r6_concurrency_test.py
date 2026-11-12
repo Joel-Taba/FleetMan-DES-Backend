@@ -77,6 +77,15 @@ def sql(query):
                    input=query, text=True, check=True)
 
 
+# Current documents of the vehicle and of the fleet's drivers are set aside (one current document per type,
+# and an expired or partial one would refuse every request) and restored at the end.
+targets = ",".join(repr(x) for x in [vehicle["id"], *driver_ids])
+parked = subprocess.run(["docker", "exec", "-i", "fleet-management-db", "sh", "-c", 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At'],
+                        input=f"select coalesce(string_agg(id::text, ','), '') from fleet.documents where is_current and target_id in ({targets}) "
+                              "and doc_type in ('INSURANCE', 'TECHNICAL_CONTROL', 'REGISTRATION', 'DRIVING_LICENSE')",
+                        capture_output=True, text=True).stdout.strip()
+if parked:
+    sql("update fleet.documents set is_current=false where id in (" + ",".join(repr(x) for x in parked.split(",")) + ");")
 # Depuis la migration 055, le véhicule doit être en règle pour être engagé : pièces temporaires.
 for doc in ("INSURANCE", "TECHNICAL_CONTROL", "REGISTRATION"):
     sql(f"insert into fleet.documents (id, target_type, target_id, doc_type, doc_number, expiry_date, file_url, review_status, is_current, "
@@ -120,5 +129,7 @@ for tid in created_trips:
 for aid in created_assignments:
     sql(f"delete from fleet.assignments where id='{aid}';")
 sql("delete from fleet.documents where doc_number like 'TEST-R6-%';")
+if parked:
+    sql("update fleet.documents set is_current=true where id in (" + ",".join(repr(x) for x in parked.split(",")) + ");")
 sql(f"delete from fleet.notifications where created_at > '{notif_mark}' and (data like '%TRIP_%' or data like '%SHIFT_%');")
 print(f"↺ {vehicle['licensePlate']} : {len(created_trips)} trajet(s) et {len(created_assignments)} affectation(s) d'essai supprimés")

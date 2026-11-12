@@ -54,4 +54,24 @@ class ApiGatewayApplicationTests {
                     .containsEntry("fleet-health", "http://localhost:8081");
         }
     }
+
+    @Nested
+    @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+            properties = "FLEET_SERVICE_URI=http://localhost:1")
+    @ActiveProfiles("local-static")
+    class UpstreamDown {
+
+        @org.springframework.beans.factory.annotation.Value("${local.server.port}")
+        private int port;
+
+        @Test
+        void refusedConnectionIsAnsweredWith503() throws Exception {
+            java.net.http.HttpResponse<String> response = java.net.http.HttpClient.newHttpClient().send(
+                    java.net.http.HttpRequest.newBuilder(
+                            java.net.URI.create("http://localhost:" + port + "/api/v1/anything")).build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofString());
+
+            assertThat(response.statusCode()).isEqualTo(503);
+        }
+    }
 }

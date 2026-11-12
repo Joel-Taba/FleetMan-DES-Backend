@@ -29,7 +29,9 @@ spring:
                 max-age: 3600
           default-filters:
             # The fleet service may add its own CORS headers; keep a single copy of each.
-            - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials Vary, RETAIN_FIRST
+            - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
+            # Vary can legitimately hold several different values: only drop exact duplicates.
+            - DedupeResponseHeader=Vary, RETAIN_UNIQUE
           discovery:
             locator:
               # When true, every service registered in Eureka is reachable at /<service-id>/**.

@@ -106,6 +106,24 @@ class FuelAndBudgetServiceTest {
         }
 
         @Test
+        @DisplayName("A refuel declared offline keeps its own time; a future time is refused")
+        void create_withDeclaredTime() {
+            CreateFuelRechargeCommand base = cmd(manager, null);
+            java.time.LocalDateTime at = java.time.LocalDateTime.now().minusMinutes(40).withNano(0);
+            CreateFuelRechargeCommand timed = new CreateFuelRechargeCommand(base.quantity(), base.price(), base.longitude(),
+                    base.latitude(), base.stationName(), base.vehicleId(), base.driverId(), base.odometerKm(),
+                    base.stationLabel(), base.receiptUrl(), base.receiptName(), base.receiptMime(), base.actorId(), at);
+            StepVerifier.create(service.createFuelRecharge(timed))
+                    .assertNext(r -> assertEquals(at, r.getRechargeDateTime())).verifyComplete();
+            CreateFuelRechargeCommand future = new CreateFuelRechargeCommand(base.quantity(), base.price(), base.longitude(),
+                    base.latitude(), base.stationName(), base.vehicleId(), base.driverId(), base.odometerKm(),
+                    base.stationLabel(), base.receiptUrl(), base.receiptName(), base.receiptMime(), base.actorId(),
+                    java.time.LocalDateTime.now().plusHours(2));
+            StepVerifier.create(service.createFuelRecharge(future))
+                    .expectErrorSatisfies(e -> assertCode(e, OperationException.fuelDateInFuture())).verify();
+        }
+
+        @Test
         @DisplayName("A manager's recharge raises the fuel level, the odometer and creates an approved fuel expense")
         void create_byManager() {
             StepVerifier.create(service.createFuelRecharge(cmd(manager, "10500")))

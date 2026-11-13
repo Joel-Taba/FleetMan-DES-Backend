@@ -271,6 +271,10 @@ public class TripException extends DomainException {
         return new TripException("La preuve doit être un fichier déposé dans FleetMan.", HttpStatus.UNPROCESSABLE_ENTITY, "TRP_034");
     }
 
+    public static TripException stopsClosedAfterArrival() {
+        return new TripException("Le trajet est arrivé à destination : ses arrêts sont déjà clos.", HttpStatus.CONFLICT, "TRP_041");
+    }
+
     public static TripException stopActionNeedsDeparture() {
         return new TripException("Les arrêts se servent une fois le trajet parti.", HttpStatus.CONFLICT, "TRP_035");
     }

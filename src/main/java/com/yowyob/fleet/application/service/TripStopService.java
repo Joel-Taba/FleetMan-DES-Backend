@@ -484,6 +484,9 @@ public class TripStopService {
 
     private Mono<Context> servable(UUID tripId, UUID stopId, UUID actorId) {
         return tripFor(tripId, actorId, false).flatMap(trip -> {
+            if ("ARRIVED".equals(trip.getStatus())) {
+                return Mono.error(TripException.stopsClosedAfterArrival());
+            }
             if (!"DEPARTED".equals(trip.getStatus())) {
                 return Mono.error(TripException.stopActionNeedsDeparture());
             }

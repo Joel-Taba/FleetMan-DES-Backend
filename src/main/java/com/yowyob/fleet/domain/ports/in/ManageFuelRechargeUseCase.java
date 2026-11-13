@@ -29,8 +29,17 @@ public interface ManageFuelRechargeUseCase {
             String receiptUrl,                      // photo du ticket (optionnelle)
             String receiptName,
             String receiptMime,
-            UUID actorId                            // auteur de la saisie
-    ) {}
+            UUID actorId,                           // auteur de la saisie
+            java.time.LocalDateTime rechargedAt     // heure du plein (optionnelle : saisie hors ligne)
+    ) {
+        public CreateFuelRechargeCommand(BigDecimal quantity, BigDecimal price, Double longitude, Double latitude,
+                                         FuelRecharge.StationName stationName, UUID vehicleId, UUID driverId,
+                                         BigDecimal odometerKm, String stationLabel, String receiptUrl,
+                                         String receiptName, String receiptMime, UUID actorId) {
+            this(quantity, price, longitude, latitude, stationName, vehicleId, driverId, odometerKm, stationLabel,
+                    receiptUrl, receiptName, receiptMime, actorId, null);
+        }
+    }
 
     record UpdateFuelRechargeCommand(
             UUID rechargeId,

@@ -39,6 +39,10 @@ public class FuelRechargeService implements ManageFuelRechargeUseCase {
     @Override
     @Transactional
     public Mono<FuelRecharge> createFuelRecharge(CreateFuelRechargeCommand cmd) {
+        // A refuel is declared after the fact (possibly offline), never in advance.
+        if (cmd.rechargedAt() != null && cmd.rechargedAt().isAfter(LocalDateTime.now().plusMinutes(5))) {
+            return Mono.error(OperationException.fuelDateInFuture());
+        }
 
         // 1. Vérification existence du véhicule + récupération tankCapacity
         Mono<BigDecimal> tankCapacityMono = vehiclePersistence.getLocalDataById(cmd.vehicleId())
@@ -73,7 +77,7 @@ public class FuelRechargeService implements ManageFuelRechargeUseCase {
                             null,
                             cmd.quantity(),
                             cmd.price(),
-                            LocalDateTime.now(),
+                            cmd.rechargedAt() != null ? cmd.rechargedAt() : LocalDateTime.now(),
                             coords,
                             cmd.stationName(),
                             cmd.vehicleId(),

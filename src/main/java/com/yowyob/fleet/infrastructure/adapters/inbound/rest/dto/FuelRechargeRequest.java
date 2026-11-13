@@ -50,5 +50,9 @@ public record FuelRechargeRequest(
         String receiptName,
 
         @Schema(description = "Type MIME du ticket (optionnel)")
-        String receiptMime
+        String receiptMime,
+
+        @Schema(description = "Heure du plein, heure locale (optionnelle, utile pour une saisie faite hors ligne)",
+                example = "2026-11-13T09:57:00")
+        java.time.LocalDateTime rechargedAt
 ) {}

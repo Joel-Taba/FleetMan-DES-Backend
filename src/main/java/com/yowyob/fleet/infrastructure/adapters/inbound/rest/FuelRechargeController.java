@@ -87,7 +87,8 @@ public class FuelRechargeController {
                                 request.receiptUrl(),
                                 request.receiptName(),
                                 request.receiptMime(),
-                                actor)))
+                                actor,
+                                request.rechargedAt())))
                 .flatMap(saved -> withExpense(Mono.just(saved)));
     }
 

@@ -126,6 +126,11 @@ public class OperationException extends DomainException {
         return new OperationException("Joignez un fichier (photo ou PDF).", org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY, "OPS_INC_104");
     }
 
+    public static OperationException fuelDateInFuture() {
+        return new OperationException("La date du plein ne peut pas être dans le futur.",
+                org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY, "OPS_FUEL_101");
+    }
+
     public static OperationException incidentDateInFuture() {
         return new OperationException("La date de l'incident ne peut pas être dans le futur.",
                 org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY, "OPS_INC_105");

@@ -85,8 +85,13 @@ busy_today = set(sql(
     "and status not in ('CANCELLED','COMPLETED','MISSED')").split())
 trucks = [v for v in vehicles if type_by_vehicle.get(v["id"]) == "TRUCK"]
 truck = next((v for v in trucks if v["id"] not in busy_today), trucks[0])
+busy_drivers = set(sql(
+    "select driver_id from fleet.assignments where start_datetime::date = current_date "
+    "and status not in ('CANCELLED','COMPLETED') union "
+    "select driver_id from fleet.trips where deleted_at is null and start_date = current_date "
+    "and status not in ('CANCELLED','COMPLETED','MISSED')").split())
 fleet_drivers = [d for d in drivers if d.get("fleetId") == truck["fleetId"]]
-driver = fleet_drivers[0]
+driver = next((d for d in fleet_drivers if (d.get("userId") or d.get("id")) not in busy_drivers), fleet_drivers[0])
 driver_id = driver.get("userId") or driver.get("id")
 other_vehicle = next(v for v in vehicles if v["fleetId"] == truck["fleetId"] and v["id"] != truck["id"])
 day = (datetime.date.today() + datetime.timedelta(days=5)).isoformat()

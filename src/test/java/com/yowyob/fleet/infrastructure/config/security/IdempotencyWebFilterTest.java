@@ -198,4 +198,18 @@ class IdempotencyWebFilterTest {
         StepVerifier.create(run(third, true)).verifyComplete();
         assertEquals(HttpStatus.CREATED, third.getResponse().getStatusCode());
     }
+
+    @Test
+    void appliedTwiceOnTheSameRequest_handlesTheKeyOnceAndExecutesOnce() {
+        when(service.find(key, userId)).thenReturn(Mono.empty());
+        when(service.save(any(), any(), any(), any(), any(), anyInt(), any(), any())).thenReturn(Mono.empty());
+        MockServerWebExchange ex = post("/api/v1/incidents", key.toString(), "{\"a\":1}");
+        // The bean runs as a global filter and again inside the security chain.
+        WebFilterChain nested = e -> filter.filter(e, echoChain);
+        StepVerifier.create(filter.filter(ex, nested)
+                .contextWrite(ReactiveSecurityContextHolder.withAuthentication(TestAuth.manager(userId)))).verifyComplete();
+        assertEquals(HttpStatus.CREATED, ex.getResponse().getStatusCode());
+        assertEquals(1, chainCalls.get());
+        org.mockito.Mockito.verify(service, org.mockito.Mockito.times(1)).save(any(), any(), any(), any(), any(), anyInt(), any(), any());
+    }
 }

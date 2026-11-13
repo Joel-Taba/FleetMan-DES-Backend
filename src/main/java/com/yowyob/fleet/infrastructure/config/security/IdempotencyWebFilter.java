@@ -42,6 +42,7 @@ import java.util.UUID;
 public class IdempotencyWebFilter implements WebFilter {
 
     private static final String IDEMPOTENCY_HEADER = "Idempotency-Key";
+    private static final String APPLIED_ATTRIBUTE = IdempotencyWebFilter.class.getName() + ".applied";
     private static final Set<HttpMethod> MUTATING = Set.of(
             HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE
     );
@@ -60,6 +61,12 @@ public class IdempotencyWebFilter implements WebFilter {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
+        // This bean is both a global WebFilter (@Component) and a filter of the security chain,
+        // so it sees each request twice. Only the first pass handles the key: the second one,
+        // nested inside it, would otherwise find its own key "in flight" (429) and record twice.
+        if (exchange.getAttributes().putIfAbsent(APPLIED_ATTRIBUTE, Boolean.TRUE) != null) {
+            return chain.filter(exchange);
+        }
         ServerHttpRequest request = exchange.getRequest();
         if (!shouldApply(request)) {
             return chain.filter(exchange);

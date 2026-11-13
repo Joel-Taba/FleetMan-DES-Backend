@@ -170,4 +170,32 @@ class IdempotencyWebFilterTest {
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getResponse().getStatusCode());
         assertEquals(0, chainCalls.get());
     }
+
+    @Test
+    void sameKeyWhileTheFirstRequestRuns_isAskedToRetryInsteadOfExecutingTwice() {
+        when(service.find(key, userId)).thenReturn(Mono.empty());
+        when(service.save(any(), any(), any(), any(), any(), anyInt(), any(), any())).thenReturn(Mono.empty());
+        reactor.core.publisher.Sinks.Empty<Void> release = reactor.core.publisher.Sinks.empty();
+        WebFilterChain slowChain = ex -> Mono.defer(() -> {
+            chainCalls.incrementAndGet();
+            return release.asMono();
+        });
+        reactor.util.context.Context auth = reactor.util.context.Context.of(
+                ReactiveSecurityContextHolder.withAuthentication(TestAuth.manager(userId)));
+        MockServerWebExchange first = post("/api/v1/incidents", key.toString(), "{\"a\":1}");
+        reactor.core.Disposable running = filter.filter(first, slowChain).contextWrite(auth).subscribe();
+
+        MockServerWebExchange second = post("/api/v1/incidents", key.toString(), "{\"a\":1}");
+        StepVerifier.create(filter.filter(second, slowChain).contextWrite(auth)).verifyComplete();
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, second.getResponse().getStatusCode());
+        assertEquals("1", second.getResponse().getHeaders().getFirst("Retry-After"));
+        assertEquals(1, chainCalls.get());
+
+        release.tryEmitEmpty();
+        running.dispose();
+        // Once the first one is over, the key is free again.
+        MockServerWebExchange third = post("/api/v1/incidents", key.toString(), "{\"a\":1}");
+        StepVerifier.create(run(third, true)).verifyComplete();
+        assertEquals(HttpStatus.CREATED, third.getResponse().getStatusCode());
+    }
 }

@@ -50,6 +50,14 @@ public class IdempotencyWebFilter implements WebFilter {
     private final ObjectMapper objectMapper;
     private final InternalSyncCallMarker internalSyncCallMarker;
 
+    /**
+     * Keys being executed right now. The record is written only once the request has run, so two
+     * simultaneous requests with the same key would both execute: the second one waits (429 +
+     * Retry-After) and then gets the stored answer. In-process only: with several backend
+     * instances behind the gateway, a database reservation would be needed as well.
+     */
+    private final java.util.Set<String> inFlight = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         ServerHttpRequest request = exchange.getRequest();
@@ -95,6 +103,13 @@ public class IdempotencyWebFilter implements WebFilter {
         String endpoint = request.getURI().getPath();
         String method = request.getMethod().name();
 
+        String lockKey = userId + ":" + idempotencyKey;
+        if (!inFlight.add(lockKey)) {
+            exchange.getResponse().getHeaders().set(HttpHeaders.RETRY_AFTER, "1");
+            return writeProblem(exchange, HttpStatus.TOO_MANY_REQUESTS,
+                    "Une requête identique est déjà en cours de traitement. Réessayez dans un instant.");
+        }
+
         return DataBufferUtils.join(request.getBody())
                 .defaultIfEmpty(exchange.getResponse().bufferFactory().wrap(new byte[0]))
                 .flatMap(dataBuffer -> {
@@ -112,7 +127,8 @@ public class IdempotencyWebFilter implements WebFilter {
                             .flatMap(existing -> existing.isPresent()
                                     ? handleDuplicate(exchange, existing.get(), bodyObj)
                                     : executeAndRecord(exchange, chain, request, userId, idempotencyKey, method, endpoint, bodyBytes, bodyObj));
-                });
+                })
+                .doFinally(signal -> inFlight.remove(lockKey));
     }
 
     private Mono<Void> handleDuplicate(

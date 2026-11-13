@@ -53,11 +53,27 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
+    /**
+     * A constraint declared without its own message gets the generic Bean Validation text
+     * ("ne doit pas être vide"), which does not say which field is wrong: name the field then.
+     */
+    static String readableMessage(org.springframework.validation.FieldError error) {
+        String message = error.getDefaultMessage();
+        boolean generic = false;
+        try {
+            var violation = error.unwrap(jakarta.validation.ConstraintViolation.class);
+            generic = violation.getMessageTemplate() != null && violation.getMessageTemplate().startsWith("{jakarta.validation");
+        } catch (IllegalArgumentException notAViolation) {
+            // Not produced by Bean Validation: keep the message as is.
+        }
+        return generic ? "Champ « " + error.getField() + " » : " + message : message;
+    }
+
     @ExceptionHandler(WebExchangeBindException.class)
     public ProblemDetail handleValidationException(WebExchangeBindException ex) {
         // The detail is shown to users as is: messages only, no technical field names.
         String details = ex.getBindingResult().getFieldErrors().stream()
-                .map(e -> e.getDefaultMessage())
+                .map(GlobalExceptionHandler::readableMessage)
                 .filter(java.util.Objects::nonNull)
                 .map(String::trim)
                 .map(m -> m.matches(".*[.!?]$") ? m : m + ".")
@@ -66,7 +82,7 @@ public class GlobalExceptionHandler {
         ProblemDetail problem = problemFor(HttpStatus.BAD_REQUEST, details);
         problem.setTitle("Validation Failed");
         java.util.Map<String, String> fields = new java.util.LinkedHashMap<>();
-        ex.getBindingResult().getFieldErrors().forEach(e -> fields.putIfAbsent(e.getField(), e.getDefaultMessage()));
+        ex.getBindingResult().getFieldErrors().forEach(e -> fields.putIfAbsent(e.getField(), readableMessage(e)));
         problem.setProperty("fields", fields);
         return problem;
     }

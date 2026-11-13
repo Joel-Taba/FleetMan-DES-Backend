@@ -26,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class GlobalExceptionHandlerTest {
 
@@ -47,6 +48,23 @@ class GlobalExceptionHandlerTest {
         assertEquals(403, p.getStatus());
         assertEquals("Access Denied", p.getTitle());
         assertEquals(URI.create("https://traensys.com/errors/forbidden"), p.getType());
+    }
+
+    record Sample(@jakarta.validation.constraints.NotBlank String companyName,
+                  @jakarta.validation.constraints.NotBlank(message = "Le nom est obligatoire.") String lastName) {}
+
+    @Test
+    void validationException_namesTheFieldOnlyForGenericMessages() throws Exception {
+        Sample sample = new Sample("", "");
+        BeanPropertyBindingResult result = new BeanPropertyBindingResult(sample, "req");
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            new org.springframework.validation.beanvalidation.SpringValidatorAdapter(factory.getValidator()).validate(sample, result);
+        }
+        MethodParameter param = new MethodParameter(Object.class.getMethod("equals", Object.class), 0);
+        ProblemDetail p = handler.handleValidationException(new WebExchangeBindException(param, result));
+        assertTrue(p.getDetail().contains("Champ « companyName » : "), p.getDetail());
+        assertTrue(p.getDetail().contains("Le nom est obligatoire."), p.getDetail());
+        assertFalse(p.getDetail().contains("« lastName »"), p.getDetail());
     }
 
     @Test

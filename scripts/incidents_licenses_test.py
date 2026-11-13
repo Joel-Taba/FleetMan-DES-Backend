@@ -76,7 +76,15 @@ type_by_vehicle = dict(line.split("|") for line in sql(
     "select v.id, coalesce(vt.code,'') from fleet.vehicles v left join fleet.vehicle_types vt "
     "on vt.id = v.vehicle_type_id").splitlines())
 
-truck = next(v for v in vehicles if type_by_vehicle.get(v["id"]) == "TRUCK")
+# A truck with no shift or trip today: step 2 plans a trip "now", which a demo shift of another
+# driver on the same truck would rightly refuse (TRP_013) during working hours.
+busy_today = set(sql(
+    "select vehicle_id from fleet.assignments where start_datetime::date = current_date "
+    "and status not in ('CANCELLED','COMPLETED') union "
+    "select vehicle_id from fleet.trips where deleted_at is null and start_date = current_date "
+    "and status not in ('CANCELLED','COMPLETED','MISSED')").split())
+trucks = [v for v in vehicles if type_by_vehicle.get(v["id"]) == "TRUCK"]
+truck = next((v for v in trucks if v["id"] not in busy_today), trucks[0])
 fleet_drivers = [d for d in drivers if d.get("fleetId") == truck["fleetId"]]
 driver = fleet_drivers[0]
 driver_id = driver.get("userId") or driver.get("id")

@@ -1019,7 +1019,8 @@ public class TripService implements ManageTripUseCase {
             .defaultIfEmpty(driverId)
             // Parti (DEPARTED) ou arrivé à destination (ARRIVED) : les deux sont « en cours ».
             .flatMap(tripRepository::findInProgressTripForDriver)
-            .flatMap(e -> loadTripWithDetails(e.getId()));
+            .flatMap(e -> loadTripWithDetails(e.getId()))
+            .flatMap(this::withVehiclePlate);
     }
 
     @Override
@@ -1027,7 +1028,15 @@ public class TripService implements ManageTripUseCase {
         return accessScope.resolveLocalUserId(driverId)
             .defaultIfEmpty(driverId)
             .flatMapMany(tripRepository::findAllByDriverId)
-            .flatMap(e -> loadTripWithDetails(e.getId()));
+            .flatMap(e -> loadTripWithDetails(e.getId()))
+            .flatMap(this::withVehiclePlate);
+    }
+
+    private Mono<Trip> withVehiclePlate(Trip trip) {
+        if (trip.getVehicleId() == null) return Mono.just(trip);
+        return vehicleRepository.findById(trip.getVehicleId())
+            .doOnNext(v -> trip.setVehiclePlate(v.getLicensePlate()))
+            .thenReturn(trip);
     }
 
     // ── Notifications des modifications ──────────────────────────────────────

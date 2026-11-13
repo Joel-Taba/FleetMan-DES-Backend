@@ -436,4 +436,12 @@ public class Trip {
     private List<TripStop> stops = new ArrayList<>();
     public List<TripStop> getStops() { return stops; }
     public void setStops(List<TripStop> stops) { this.stops = stops != null ? stops : new ArrayList<>(); }
+
+    /**
+     * Plate of the trip's vehicle, filled for the driver's own trip views: a driver may no longer
+     * read a vehicle he drove in the past, but his trip history must still show which one it was.
+     */
+    private String vehiclePlate;
+    public String getVehiclePlate() { return vehiclePlate; }
+    public void setVehiclePlate(String vehiclePlate) { this.vehiclePlate = vehiclePlate; }
 }

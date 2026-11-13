@@ -120,6 +120,9 @@ public class KernelAuthAdapter implements AuthPort {
     @Override
     public Mono<AuthResponse> refresh(String refreshToken) {
         // Pas de circuit breaker ici : une réponse vide corromprait la session côté client.
+        if (refreshToken == null || refreshToken.isBlank()) {
+            return Mono.error(AuthException.tokenExpired());
+        }
         return kernelClient.refreshToken(new KernelAuthApiClient.RefreshTokenRequest(refreshToken))
                 .flatMap(resp -> {
                     if (!resp.success() || resp.data() == null) {
@@ -133,7 +136,11 @@ public class KernelAuthAdapter implements AuthPort {
                     return parseUserDetailFromJwt(accessToken)
                             .map(user -> new AuthResponse(accessToken, nextRefresh, user));
                 })
-                .onErrorResume(WebClientResponseException.class, this::mapWebClientError)
+                // A refresh token the Kernel rejects (4xx) means the session is over: answer the
+                // session-ending code clients already handle, never the raw Kernel body.
+                .onErrorResume(WebClientResponseException.class, e -> e.getStatusCode().is4xxClientError()
+                        ? Mono.error(AuthException.tokenExpired())
+                        : mapWebClientError(e))
                 .onErrorResume(this::mapConnectivityError);
     }
 
@@ -312,7 +319,15 @@ public class KernelAuthAdapter implements AuthPort {
         return kernelClient.forgotPassword(
                         new KernelAuthApiClient.ForgotPasswordRequest(email))
                 .doOnSuccess(v -> log.info("✅ [KERNEL AUTH] Forgot password envoyé : {}", email))
-                .doOnError(e -> log.warn("⚠️ [KERNEL AUTH] Forgot password error: {}", e.getMessage()));
+                .doOnError(e -> log.warn("⚠️ [KERNEL AUTH] Forgot password error: {}", e.getMessage()))
+                // Anti-enumeration: an address the Kernel refuses (4xx, e.g. unknown account) gets the
+                // same silent 204 as a known one. Only an unreachable Kernel is reported.
+                .onErrorResume(WebClientResponseException.class, e -> e.getStatusCode().is4xxClientError()
+                        ? Mono.empty()
+                        : Mono.error(new AuthException(
+                                "Le service de réinitialisation est momentanément indisponible. Réessayez plus tard.",
+                                HttpStatus.SERVICE_UNAVAILABLE, "AUTH_006")))
+                .onErrorResume(e -> !(e instanceof AuthException), this::mapConnectivityError).then();
     }
 
     public Mono<Void> resetPassword(String resetToken, String newPassword) {

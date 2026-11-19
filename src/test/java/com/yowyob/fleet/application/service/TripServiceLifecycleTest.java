@@ -86,6 +86,8 @@ class TripServiceLifecycleTest {
         when(submissionRepository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(operationalRepo.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(stopService.stopsOf(any())).thenReturn(Mono.just(List.of()));
+        when(detailRepository.findAllByTripIdInOrderBySortOrder(any())).thenReturn(Flux.empty());
+        when(stopService.stopsOfTrips(any())).thenReturn(Mono.just(java.util.Map.of()));
         when(tripRepository.existsInProgressTripForVehicle(any(), any())).thenReturn(Mono.just(false));
         when(tripRepository.existsInProgressTripForDriver(any(), any())).thenReturn(Mono.just(false));
         when(driverPersistence.findById(driverId)).thenReturn(Mono.just(new Driver(driverId, fleet, "L", "ACTIVE", null, null, null)));
@@ -475,6 +477,7 @@ class TripServiceLifecycleTest {
         TripEntity s = trip("SCHEDULED");
         TripDetailEntity d = detail(t.getId(), 3);
         when(detailRepository.findAllByTripIdOrderBySortOrder(t.getId())).thenReturn(Flux.just(d));
+        when(detailRepository.findAllByTripIdInOrderBySortOrder(any())).thenReturn(Flux.just(d));
         when(tripRepository.findAllByFleetManagerId(manager)).thenReturn(Flux.just(t, s));
         when(tripRepository.findAllByFleetId(fleet)).thenReturn(Flux.just(t));
         when(tripRepository.findInProgressTripForDriver(driverId)).thenReturn(Mono.just(t));
@@ -486,7 +489,11 @@ class TripServiceLifecycleTest {
         StepVerifier.create(service.getTripById(t.getId())).expectNextCount(1).verifyComplete();
         StepVerifier.create(service.getTripById(t.getId(), manager)).expectNextCount(1).verifyComplete();
         StepVerifier.create(service.getTripById(UUID.randomUUID())).expectError(DomainException.class).verify();
-        StepVerifier.create(service.getManagerTrips(manager, null)).expectNextCount(2).verifyComplete();
+        // Lists load lines in one grouped query and keep them on the right trip.
+        StepVerifier.create(service.getManagerTrips(manager, null))
+                .assertNext(trip -> assertEquals(1, trip.getDetails().size()))
+                .assertNext(trip -> assertEquals(0, trip.getDetails().size()))
+                .verifyComplete();
         StepVerifier.create(service.getManagerTrips(manager, fleet)).expectNextCount(1).verifyComplete();
         StepVerifier.create(service.getManagerTrips(manager, null, "scheduled", vehicleId)).expectNextCount(1).verifyComplete();
         StepVerifier.create(service.getOpenTrips(manager)).expectNextCount(1).verifyComplete();

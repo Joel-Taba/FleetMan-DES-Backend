@@ -10,6 +10,8 @@ import java.util.UUID;
 public interface TripStopR2dbcRepository extends ReactiveCrudRepository<TripStopEntity, UUID> {
 
     Flux<TripStopEntity> findAllByTripIdOrderBySequence(UUID tripId);
+    /** Stops of many trips in one query (list views): avoids one query per trip. */
+    Flux<TripStopEntity> findAllByTripIdInOrderBySequence(java.util.Collection<UUID> tripIds);
 
     Mono<TripStopEntity> findByIdAndTripId(UUID id, UUID tripId);
 }

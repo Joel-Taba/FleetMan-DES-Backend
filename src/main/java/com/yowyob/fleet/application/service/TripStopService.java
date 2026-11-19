@@ -78,6 +78,16 @@ public class TripStopService {
         return stops.findAllByTripIdOrderBySequence(tripId).map(TripStopService::toDomain).collectList();
     }
 
+    /** Stops of several trips at once, grouped by trip and in sequence order. */
+    public Mono<java.util.Map<UUID, List<TripStop>>> stopsOfTrips(java.util.Collection<UUID> tripIds) {
+        if (tripIds.isEmpty()) {
+            return Mono.just(java.util.Map.of());
+        }
+        return stops.findAllByTripIdInOrderBySequence(tripIds)
+                .collect(java.util.stream.Collectors.groupingBy(TripStopEntity::getTripId,
+                        java.util.stream.Collectors.mapping(TripStopService::toDomain, java.util.stream.Collectors.toList())));
+    }
+
     public Flux<TripStop> list(UUID tripId, UUID actorId) {
         return tripFor(tripId, actorId, false).thenMany(Flux.defer(() ->
                 stops.findAllByTripIdOrderBySequence(tripId).map(TripStopService::toDomain)));

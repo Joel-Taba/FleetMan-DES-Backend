@@ -1,5 +1,10 @@
 server:
   port: 8081
+  # JSON lists (trips, vehicles, drivers) are large and highly compressible: gzip them on the wire.
+  compression:
+    enabled: true
+    mime-types: application/json,application/problem+json,text/plain
+    min-response-size: 2KB
 
 # Config Swagger
 app:

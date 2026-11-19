@@ -614,7 +614,7 @@ public class TripService implements ManageTripUseCase {
         } else {
             source = tripRepository.findAllByFleetManagerId(managerId);
         }
-        return source.flatMap(e -> loadTripWithDetails(e.getId()));
+        return loadTripsWithDetails(source);
     }
 
     @Override
@@ -658,7 +658,7 @@ public class TripService implements ManageTripUseCase {
             // « Départ enregistré, retour en attente » (contrat de /trips/open) : seuls ces
             // trajets peuvent recevoir un retour ; la version hors ligne filtrait déjà ainsi.
             .filter(t -> isInProgress(t.getStatus()))
-            .flatMap(e -> loadTripWithDetails(e.getId()));
+            .transform(this::loadTripsWithDetails);
     }
 
     @Override
@@ -1028,7 +1028,7 @@ public class TripService implements ManageTripUseCase {
         return accessScope.resolveLocalUserId(driverId)
             .defaultIfEmpty(driverId)
             .flatMapMany(tripRepository::findAllByDriverId)
-            .flatMap(e -> loadTripWithDetails(e.getId()))
+            .transform(this::loadTripsWithDetails)
             .flatMap(this::withVehiclePlate);
     }
 
@@ -1229,6 +1229,24 @@ public class TripService implements ManageTripUseCase {
                 trip.setAssignmentId(found.orElse(null));
                 return trip;
             });
+    }
+
+    /**
+     * Lines and stops of a list of trips in a few grouped queries (by chunks of 500 trips) instead of
+     * three queries per trip: a manager's list of 1 300 trips went from about 3 900 queries to 9.
+     * Keeps the order of {@code source}.
+     */
+    private Flux<Trip> loadTripsWithDetails(Flux<TripEntity> source) {
+        return source.buffer(500).concatMap(chunk -> {
+            List<UUID> ids = chunk.stream().map(TripEntity::getId).toList();
+            Mono<java.util.Map<UUID, List<TripDetailEntity>>> details = detailRepository.findAllByTripIdInOrderBySortOrder(ids)
+                    .collect(java.util.stream.Collectors.groupingBy(TripDetailEntity::getTripId));
+            return Mono.zip(details, stopService.stopsOfTrips(ids)).flatMapMany(t -> Flux.fromIterable(chunk).map(entity -> {
+                Trip trip = mapToDomain(entity, t.getT1().getOrDefault(entity.getId(), List.of()));
+                trip.setStops(t.getT2().getOrDefault(entity.getId(), List.of()));
+                return trip;
+            }));
+        });
     }
 
     private Mono<Trip> loadTripWithDetails(UUID tripId) {

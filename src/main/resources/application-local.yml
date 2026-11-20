@@ -16,7 +16,8 @@ spring:
     pool:
       enabled: true
       initial-size: 2
-      max-size: 10
+      # Sized by the load tests (20/11/2026): 30 halves p95 latency compared with 10 at 330 users.
+      max-size: ${DB_POOL_MAX:30}
       validation-query: "SELECT 1"
 
   # JDBC — uniquement pour Liquibase

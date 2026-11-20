@@ -44,7 +44,7 @@ spring:
     pool:
       enabled: true
       initial-size: 5
-      max-size: 20
+      max-size: ${DB_POOL_MAX:30}
       max-idle-time: 30m
       validation-query: SELECT 1
 

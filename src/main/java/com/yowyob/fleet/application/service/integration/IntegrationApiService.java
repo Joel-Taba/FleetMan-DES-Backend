@@ -4,6 +4,7 @@ import com.yowyob.fleet.application.service.IncidentCaseService;
 import com.yowyob.fleet.application.service.KpiService;
 import com.yowyob.fleet.application.service.TripAvailabilityService;
 import com.yowyob.fleet.domain.exception.IntegrationException;
+import com.yowyob.fleet.domain.model.ExternalReference;
 import com.yowyob.fleet.domain.model.Incident;
 import com.yowyob.fleet.domain.model.KpiSnapshot;
 import com.yowyob.fleet.domain.ports.in.ManageIncidentUseCase;
@@ -77,8 +78,6 @@ public class IntegrationApiService {
 
     public record StopView(UUID id, int sequence, String type, String location, OffsetDateTime plannedArrival, String status,
                            Instant arrivedAt, Instant completedAt, String failureReason, Integer delayMinutes) {}
-
-    public record ExternalReference(String system, String type, String id) {}
 
     public record MissionView(UUID id, String code, UUID fleetId, UUID vehicleId, String vehiclePlate, UUID driverId,
                               String status, boolean interrupted, String object, OffsetDateTime scheduledStart,

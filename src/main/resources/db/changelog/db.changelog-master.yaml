@@ -272,3 +272,11 @@ databaseChangeLog:
   #     et entreprises qui les autorisent à utiliser leurs flottes.
   - include:
       file: db/changelog/changes/076-integration-clients.sql
+  # 77-79. API d'intégration : demandes d'affectation, références externes des missions,
+  #        suggestions de réaffectation.
+  - include:
+      file: db/changelog/changes/077-integration-assignment-requests.sql
+  - include:
+      file: db/changelog/changes/078-integration-external-references.sql
+  - include:
+      file: db/changelog/changes/079-integration-reassignment-suggestions.sql

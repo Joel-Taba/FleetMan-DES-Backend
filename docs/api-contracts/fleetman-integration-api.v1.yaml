@@ -905,7 +905,7 @@ components:
         type:
           type: string
           enum: [PICKUP, DELIVERY]
-        location: { type: string, example: Client Akwa, Douala }
+        location: { type: string, example: 'Client Akwa, Douala' }
         latitude: { type: number }
         longitude: { type: number }
         plannedArrival: { type: string, format: date-time }

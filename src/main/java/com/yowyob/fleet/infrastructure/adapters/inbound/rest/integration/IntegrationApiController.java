@@ -30,6 +30,7 @@ import java.util.UUID;
 @RequestMapping(IntegrationSecurityConfig.BASE)
 @RequiredArgsConstructor
 @Tag(name = "Integration API v1")
+@io.swagger.v3.oas.annotations.security.SecurityRequirement(name = "integrationAuth")
 public class IntegrationApiController {
 
     private final IntegrationApiService api;

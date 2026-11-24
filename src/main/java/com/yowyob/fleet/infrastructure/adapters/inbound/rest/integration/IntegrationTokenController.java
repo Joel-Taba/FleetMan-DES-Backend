@@ -39,7 +39,10 @@ public class IntegrationTokenController {
 
     @PostMapping(value = IntegrationSecurityConfig.TOKEN_PATH, consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Obtenir un jeton d'application (grant_type=client_credentials)")
+    @Operation(summary = "Obtenir un jeton d'application (grant_type=client_credentials)", security = {},
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true, content = @io.swagger.v3.oas.annotations.media.Content(
+                    mediaType = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
+                    schema = @io.swagger.v3.oas.annotations.media.Schema(implementation = TokenForm.class))))
     public Mono<ResponseEntity<Map<String, Object>>> token(ServerWebExchange exchange) {
         return exchange.getFormData().flatMap(form -> {
             if (!"client_credentials".equals(form.getFirst("grant_type"))) {
@@ -55,6 +58,14 @@ public class IntegrationTokenController {
                             "Identifiant ou secret d'application invalide, ou application révoquée."));
         });
     }
+
+    /** Champs du formulaire, pour la documentation Swagger. */
+    @io.swagger.v3.oas.annotations.media.Schema(name = "IntegrationTokenForm")
+    public record TokenForm(
+            @io.swagger.v3.oas.annotations.media.Schema(example = "client_credentials", requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) String grant_type,
+            @io.swagger.v3.oas.annotations.media.Schema(example = "fmc_...") String client_id,
+            @io.swagger.v3.oas.annotations.media.Schema(example = "fms_...") String client_secret,
+            @io.swagger.v3.oas.annotations.media.Schema(description = "Droits demandés, séparés par des espaces (tous si vide)", example = "fleet.read availability.read") String scope) {}
 
     private ResponseEntity<Map<String, Object>> issue(IntegrationClientService.AuthenticatedClient client,
                                                       MultiValueMap<String, String> form) {

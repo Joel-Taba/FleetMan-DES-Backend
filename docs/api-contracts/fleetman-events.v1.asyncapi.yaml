@@ -3,9 +3,10 @@ info:
   title: FleetMan events
   version: 1.0.0-draft
   description: |
-    Events published by FleetMan (YowLink group G4) on Kafka, for the other YowLink systems, and the
-    events FleetMan consumes. Complements the FleetMan Partner API (REST): the API answers questions and
-    takes requests, the events tell partners what happened without polling.
+    Events published by FleetMan on Kafka, for any application that needs to react to what happens in
+    the fleets, and the events FleetMan consumes. Complements the FleetMan Integration API (REST): the
+    API answers questions and takes requests, the events tell client applications what happened without
+    polling.
 
     Every event is wrapped in the same versioned envelope (`EventEnvelope`), with the same values in the
     record headers `event-id`, `event-type`, `event-version`, `content-type` (and `correlation-id` when
@@ -23,15 +24,15 @@ info:
     Each message states in `x-fleetman-implementation` whether it is published today (`published`) or
     to be built (`planned`). Full catalogue and evolution rules: `docs/events.md`.
   contact:
-    name: FleetMan team, YowLink group G4
+    name: FleetMan team
 
 defaultContentType: application/json
 
 servers:
-  yowlink:
+  shared:
     host: kafka:9092
     protocol: kafka
-    description: YowLink Kafka cluster (address given per environment)
+    description: Shared Kafka cluster (address given per environment)
   local:
     host: localhost:9092
     protocol: kafka
@@ -58,7 +59,7 @@ channels:
       vehicleStatusChanged: { $ref: '#/components/messages/VehicleStatusChanged' }
   kernelEvents:
     address: iwm.events.business
-    description: Events of the Yowyob Kernel / G1 central core consumed by FleetMan.
+    description: Events of the Yowyob Kernel (platform core) consumed by FleetMan.
     messages:
       resourceStatusChanged: { $ref: '#/components/messages/CoreResourceStatusChanged' }
       organizationSuspended: { $ref: '#/components/messages/CoreOrganizationSuspended' }
@@ -109,6 +110,13 @@ components:
           correlation-id: { type: string }
 
   schemas:
+    ExternalReference:
+      type: object
+      required: [system, type, id]
+      properties:
+        system: { type: string, example: my-logistics-app }
+        type: { type: string, example: parcel }
+        id: { type: string, example: PKG-88412 }
     EventEnvelope:
       type: object
       required: [eventId, eventType, eventVersion, occurredAt, source, payload]
@@ -122,7 +130,7 @@ components:
           type: string
           format: uuid
           description: Company the event belongs to (in FleetMan, the fleet manager account representing it).
-        correlationId: { type: string, description: Echo of `X-Correlation-Id` when the fact comes from a partner request. }
+        correlationId: { type: string, description: Echo of `X-Correlation-Id` when the fact comes from an Integration API request. }
         payload: { type: object }
 
   messages:
@@ -169,7 +177,7 @@ components:
     IncidentReported:
       name: fleet.incident.reported
       title: Incident reported (v1)
-      summary: An incident was declared on a vehicle (by a driver, a manager or a partner).
+      summary: An incident was declared on a vehicle (by a driver, a manager or a client application).
       x-fleetman-implementation: { status: published }
       traits: [{ $ref: '#/components/messageTraits/envelopeHeaders' }]
       payload:
@@ -236,8 +244,11 @@ components:
                   status: { type: string, enum: [SCHEDULED, DEPARTED, ARRIVED, COMPLETED, CANCELLED, MISSED] }
                   interrupted: { type: boolean }
                   reason: { type: [string, 'null'], description: Cancellation reason or incident id for an interruption. }
-                  orderRef: { type: [string, 'null'], description: G1 order reference when the mission comes from an assignment request. }
-                  parcelIds: { type: array, items: { type: string } }
+                  assignmentRequestId: { type: [string, 'null'], format: uuid, description: Set when the mission comes from an assignment request. }
+                  references:
+                    type: array
+                    description: External references attached to the mission (see the Integration API).
+                    items: { $ref: '#/components/schemas/ExternalReference' }
 
     MissionStopUpdated:
       name: fleet.mission.stop-updated
@@ -262,7 +273,10 @@ components:
                   status: { type: string, enum: [ARRIVED, COMPLETED, FAILED, SKIPPED] }
                   at: { type: string, format: date-time }
                   failureReason: { type: [string, 'null'] }
-                  parcelIds: { type: array, items: { type: string } }
+                  references:
+                    type: array
+                    description: External references attached to this stop.
+                    items: { $ref: '#/components/schemas/ExternalReference' }
 
     AssignmentRequestDecided:
       name: fleet.assignment-request.decided

@@ -1,41 +1,45 @@
-# FleetMan API contracts for partner systems
+# FleetMan API contracts
 
-FleetMan (YowLink group G4) manages vehicles, drivers, their availability and the missions they carry out.
-These two contracts let the other YowLink systems use those services:
+FleetMan manages vehicles, drivers, their availability and the missions they carry out. These contracts
+open those services to any application that needs them: a logistics platform, a marketplace, a tracking
+system, an analytics or planning tool.
 
 | File | Format | What it describes |
 |---|---|---|
-| [`fleetman-partner-api.v1.yaml`](fleetman-partner-api.v1.yaml) | OpenAPI 3.1 | REST API: read capacity, request an assignment, follow missions, report incidents, read KPIs |
+| [`fleetman-integration-api.v1.yaml`](fleetman-integration-api.v1.yaml) | OpenAPI 3.1 | REST API: read capacity, request a mission, follow it, report incidents, read KPIs |
 | [`fleetman-events.v1.asyncapi.yaml`](fleetman-events.v1.asyncapi.yaml) | AsyncAPI 3.0 | Kafka events FleetMan publishes (and those it consumes) |
-| [`fleetman-partner-api.v1.html`](fleetman-partner-api.v1.html) | HTML | Readable version of the REST contract (open it in a browser) |
+| [`fleetman-integration-api.v1.html`](fleetman-integration-api.v1.html) | HTML | Readable version of the REST contract (open it in a browser) |
 
-Status: **version 1, draft to agree with the consuming groups**. Every operation and event says whether it
-already exists in FleetMan (`backed` / `published`) or has to be built (`planned`). Nothing in a `planned`
-item is available yet.
+Status: **version 1, draft**. Every operation and event says whether it already exists in FleetMan
+(`backed` / `published`) or has to be built (`planned`). Nothing in a `planned` item is available yet.
 
-## 1. Who uses what
+## 1. What you can do
 
-| Partner | Calls (REST) | Listens to (Kafka) |
+| You want to... | REST operations | Events to listen to |
 |---|---|---|
-| G1 central core | `GET /availability`, `POST /assignment-requests`, `GET /missions/{id}` | `fleet.assignment-request.decided`, `fleet.mission.status-changed` |
-| TiiBnTick (G4) | `PUT /missions/{id}/links`, `GET /missions/{id}` | `fleet.mission.stop-updated` |
-| G3 Geofence | `PUT /missions/{id}/links`, `POST /incidents` | `fleet.mission.status-changed`, `fleet.vehicle.status-changed` |
-| G6 AI core | `GET /missions`, `GET /kpis/fleets/{id}`, `POST /reassignment-suggestions` | `fleet.mission.status-changed`, `fleet.incident.reported` |
+| Find a free vehicle and driver for a job | `GET /availability` | `fleet.vehicle.status-changed` |
+| Have FleetMan carry out a delivery or a transport | `POST /assignment-requests`, `GET /assignment-requests/{id}` | `fleet.assignment-request.decided` |
+| Follow a mission and its stops | `GET /missions/{id}`, `GET /missions/{id}/positions` | `fleet.mission.status-changed`, `fleet.mission.stop-updated` |
+| Match FleetMan missions with your own data | `PUT /missions/{id}/references` | references are echoed in mission events |
+| Report an incident your system detected | `POST /incidents` | `fleet.incident.reported` |
+| Analyse activity, plan, predict | `GET /missions`, `GET /kpis/fleets/{id}` | `fleet.incident.reported`, `fleet.maintenance.created` |
+| Propose a better vehicle or driver for a mission | `POST /reassignment-suggestions` | `fleet.mission.status-changed` |
+| Know which fleets, vehicles and drivers you may use | `GET /fleets`, `GET /vehicles`, `GET /drivers` | |
 
 ## 2. Getting access
 
-1. The partner team asks the FleetMan team for a client, naming the operations it needs.
-2. FleetMan registers the client in the Yowyob Kernel and returns a **client id and secret** with the
-   matching **scopes** (`availability.read`, `assignment.write`, ...).
-3. A company using FleetMan authorises the partner for its fleets. A partner only ever sees the fleets of
-   the companies that authorised it.
+1. Ask the FleetMan team for a client application, naming the operations you need.
+2. FleetMan registers it and returns a **client id and secret** with the matching **scopes**
+   (`availability.read`, `assignment.write`, `mission.read`, ...).
+3. Each company using FleetMan decides which client applications may use its fleets. An application
+   only ever sees the fleets of the companies that authorised it.
 
 ## 3. Calling the API
 
-Base URL: `https://traefikdev.yowyob.com/fleet-management/api/partner/v1` (always through the API gateway).
+Base URL: `https://traefikdev.yowyob.com/fleet-management/api/integration/v1` (always through the API gateway).
 
 Get a token (OAuth 2.0 client credentials), then send it on every call. The token URL below is an
-assumption to confirm with the Kernel team (see section 8):
+assumption still to be confirmed (see section 8):
 
 ```bash
 TOKEN=$(curl -s -X POST https://kernel-core.yowyob.com/kernel-api/oauth2/token \
@@ -46,7 +50,7 @@ curl -H "Authorization: Bearer $TOKEN" \
   "$BASE/availability?from=2026-11-25T08:00:00%2B01:00&to=2026-11-25T12:00:00%2B01:00&fleetId=$FLEET"
 ```
 
-### Rules every partner must follow
+### Rules every client must follow
 
 | Rule | Why |
 |---|---|
@@ -54,8 +58,21 @@ curl -H "Authorization: Bearer $TOKEN" \
 | Send `X-Correlation-Id` with your own flow id | FleetMan echoes it in the events the request triggers |
 | Branch on the error `code`, never on the `detail` text | Codes are stable; texts are in French and may change |
 | Ignore unknown fields | FleetMan may add fields within version 1 |
-| On `429`, wait `Retry-After` seconds | Rate limit per partner, or the same key still being processed |
+| On `429`, wait `Retry-After` seconds | Rate limit per client application, or the same key still being processed |
 | Times: ISO-8601 with offset for slots, UTC for instants | `2026-11-25T08:00:00+01:00`, `2026-11-25T07:00:00Z` |
+
+### Your own references
+
+Any mission (and any stop) can carry identifiers from your system, as `{ "system", "type", "id" }`:
+
+```json
+{ "references": [
+  { "system": "my-logistics-app", "type": "order",  "id": "ORD-2026-000184" },
+  { "system": "my-logistics-app", "type": "parcel", "id": "PKG-88412" }
+] }
+```
+
+They are returned with the mission and echoed in its events, so you never have to keep your own mapping.
 
 ### Errors
 
@@ -76,15 +93,16 @@ Errors use RFC 9457 Problem Details with a FleetMan `code`:
 | 422 | A FleetMan rule refuses it | `DRV_011` licence category, `DRV_026` other fleet |
 | 429 | Too many requests | |
 
-## 4. Example: G1 gets a delivery carried out
+## 4. Example: having a delivery carried out
 
-1. `GET /availability?from=…&to=…&fleetId=…` shows the free vehicles and drivers on the slot.
-2. `POST /assignment-requests` with an `Idempotency-Key`, the slot, the mission (object, departure, stops
-   with parcel ids) and optionally a preferred vehicle and driver. Answer `202`, status `PENDING`.
+1. `GET /availability?from=…&to=…&fleetId=…` shows the free vehicles and drivers on the slot, after all
+   FleetMan rules (same fleet, valid vehicle papers, licence category, no overlap, working time).
+2. `POST /assignment-requests` with an `Idempotency-Key`, your `externalRef`, the slot, the mission
+   (object, departure, stops) and optionally a preferred vehicle and driver. Answer `202`, status `PENDING`.
 3. The fleet manager accepts or refuses it in FleetMan; FleetMan re-checks every rule at that moment.
-4. FleetMan publishes `fleet.assignment-request.decided` (`ACCEPTED` with the `missionId`, or `REFUSED` with
-   a `refusalCode`). G1 can also read `GET /assignment-requests/{id}`.
-5. G1 follows the mission with `fleet.mission.status-changed` (departed, arrived, completed) and
+4. FleetMan publishes `fleet.assignment-request.decided` (`ACCEPTED` with the `missionId`, or `REFUSED`
+   with a `refusalCode`). You can also read `GET /assignment-requests/{id}`.
+5. Follow the mission with `fleet.mission.status-changed` and `fleet.mission.stop-updated`, or
    `GET /missions/{id}`.
 
 FleetMan keeps the last word on its resources: nothing is assigned without its agreement.
@@ -93,8 +111,8 @@ FleetMan keeps the last word on its resources: nothing is assigned without its a
 
 Topics: `operation-events-topic` (maintenances, incidents), `fleet-mission-events` (missions, assignment
 requests), `fleet-resource-events` (vehicles). Each record carries the versioned envelope
-(`eventId`, `eventType`, `eventVersion`, `occurredAt`, `source`, `tenantId`, `correlationId`, `payload`) and
-the headers `event-id`, `event-type`, `event-version`, `content-type`.
+(`eventId`, `eventType`, `eventVersion`, `occurredAt`, `source`, `tenantId`, `correlationId`, `payload`)
+and the headers `event-id`, `event-type`, `event-version`, `content-type`.
 
 - Route on `eventType` + `eventVersion`; skip versions you do not know.
 - De-duplicate on `eventId` (delivery is at least once).
@@ -105,23 +123,23 @@ Details and examples: [`fleetman-events.v1.asyncapi.yaml`](fleetman-events.v1.as
 
 ## 6. Versioning commitments
 
-- The version is in the URL (`/api/partner/v1`) and in each event (`eventVersion`).
+- The version is in the URL (`/api/integration/v1`) and in each event (`eventVersion`).
 - Within a version FleetMan only adds optional fields, operations or events.
 - A breaking change (field removed or renamed, meaning changed) creates `v2`. `v1` keeps working for at
-  least one semester, and partners are told before.
+  least six months, and client teams are told before.
 
 ## 7. Implementation status
 
 | Item | Status |
 |---|---|
-| Fleets, vehicles, drivers, availability, missions (read), positions, incidents (read and report), KPIs | Backed by existing FleetMan services: only the partner routes, scopes and field mapping remain |
-| Assignment requests, mission links, reassignment suggestions | Planned |
+| Fleets, vehicles, drivers, availability, missions (read), positions, incidents (read and report), KPIs | Backed by existing FleetMan services: only the integration routes, scopes and field mapping remain |
+| Assignment requests, mission references, reassignment suggestions | Planned |
 | Events `fleet.maintenance.created`, `fleet.incident.reported` | Published today |
 | Events on missions, assignment requests, vehicle status | Planned |
 
-## 8. To agree with the other groups
+## 8. Open points
 
-- Names and fields of the planned events (G1 has its own naming; one shared convention is needed).
-- How G1 identifies orders (`externalRef`), and the expiry of an undecided request.
-- The identifiers TiiBnTick (parcels) and G3 (tracked objects) will send in `links`.
-- The token issuance through the Kernel (client credentials) for machine clients.
+- Token issuance for client applications (OAuth 2.0 client credentials): the Kernel endpoint shown above
+  is an assumption to confirm.
+- Rate limits per client application (to be set on the API gateway).
+- Expiry of an undecided assignment request (default proposed: 2 hours before the slot).

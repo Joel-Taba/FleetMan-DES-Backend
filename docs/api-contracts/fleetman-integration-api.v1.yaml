@@ -1,49 +1,52 @@
 openapi: 3.1.0
 info:
-  title: FleetMan Partner API
+  title: FleetMan Integration API
   version: 1.0.0-draft
-  summary: Fleet capacity, missions, incidents and KPIs of FleetMan, for the other YowLink systems.
+  summary: Fleet capacity, missions, incidents and KPIs of FleetMan, for any client application.
   description: |
-    FleetMan (YowLink group G4) manages vehicles, drivers, their availability and the missions (trips)
-    they carry out. This API lets the other YowLink systems use those services:
+    FleetMan manages vehicles, drivers, their availability and the missions (trips) they carry out.
+    This API opens those services to any application that needs them, for example:
 
-    | Consumer | Main use |
+    | Use case | Operations |
     |---|---|
-    | G1 central core | Read free capacity on a slot, request an assignment, follow the mission |
-    | TiiBnTick (G4) | Link parcels to a mission, follow its stops |
-    | G3 Geofence | Link a tracked object to a mission, report an alert as an incident |
-    | G6 AI core | Read mission history and KPIs, submit a reassignment suggestion |
+    | Find a free vehicle and driver for a job | `getAvailability` |
+    | Have FleetMan carry out a delivery or a transport | `createAssignmentRequest`, then `getMission` |
+    | Follow a mission and its stops in real time | `getMission`, `getMissionPositions`, mission events |
+    | Attach your own references (order, parcels, tracked object) to a mission | `setMissionReferences` |
+    | Report an incident detected by your system (device, alert) | `reportIncident` |
+    | Analyse activity, plan, predict | `listMissions`, `getFleetKpis` |
+    | Propose a better vehicle or driver for a mission | `submitReassignmentSuggestion` |
 
-    **Status of this contract.** Version 1 is a draft to be agreed with the consuming groups before it
-    is implemented. Each operation states, in `x-fleetman-implementation`, whether it is backed by a
-    FleetMan service that already exists (`backed`: the business logic and its rules are in place, only
-    the partner route has to be exposed) or has to be built (`planned`).
+    **Status of this contract.** Version 1 is a draft. Each operation states, in
+    `x-fleetman-implementation`, whether it is backed by a FleetMan service that already exists
+    (`backed`: the business logic and its rules are in place, only the integration route has to be
+    exposed) or has to be built (`planned`).
 
-    **Rules that every consumer must know**
-    - FleetMan keeps the last word on its resources: an assignment requested by another system only
-      becomes effective after FleetMan's agreement (a fleet manager or FleetMan's rules).
-    - A partner only sees the fleets of the companies that authorised it (tenant isolation).
+    **Rules that every client must know**
+    - FleetMan keeps the last word on its resources: an assignment requested by a client only becomes
+      effective after FleetMan's agreement (a fleet manager or FleetMan's rules).
+    - A client application only sees the fleets of the companies that authorised it.
     - Personal data of drivers is limited to what an assignment needs (no email, no address).
     - Times are ISO-8601. Instants are in UTC (`2026-11-24T08:30:00Z`); a slot is expressed with
       offsets (`2026-11-24T09:00:00+01:00`).
     - Unknown response fields must be ignored: FleetMan may add fields within version 1.
   contact:
-    name: FleetMan team, YowLink group G4
+    name: FleetMan team
   license:
-    name: Internal use within YowLink (projet de synthèse 5GI ENSPY 2026-2027)
+    name: Use subject to the authorisation of the FleetMan team
 
 servers:
-  - url: https://traefikdev.yowyob.com/fleet-management/api/partner/v1
-    description: YowLink development environment (through the API gateway)
-  - url: http://localhost:8090/api/partner/v1
+  - url: https://traefikdev.yowyob.com/fleet-management/api/integration/v1
+    description: Development environment (through the API gateway)
+  - url: http://localhost:8090/api/integration/v1
     description: Local API gateway
 
 security:
-  - partnerOAuth: []
+  - clientOAuth: []
 
 tags:
   - name: Resources
-    description: Fleets, vehicles and drivers a partner may see.
+    description: Fleets, vehicles and drivers a client may see.
   - name: Availability
     description: Free vehicles and drivers on a time slot, with FleetMan's rules applied.
   - name: Assignment requests
@@ -55,24 +58,24 @@ tags:
   - name: Analytics
     description: KPIs and history for planning and AI.
   - name: Suggestions
-    description: Reassignment suggestions, re-checked by FleetMan before any effect.
+    description: Reassignment suggestions from an optimisation or planning system, re-checked by FleetMan before any effect.
 
 paths:
   /fleets:
     get:
       tags: [Resources]
       operationId: listFleets
-      summary: List the fleets the partner may use
+      summary: List the fleets the client may use
       x-fleetman-implementation:
         status: backed
-        internal: GET /api/v1/fleets (scoped to the companies that authorised the partner)
+        internal: GET /api/v1/fleets (scoped to the companies that authorised the client)
       security:
-        - partnerOAuth: [fleet.read]
+        - clientOAuth: [fleet.read]
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
       responses:
         '200':
-          description: Fleets visible to the partner.
+          description: Fleets visible to the client.
           content:
             application/json:
               schema:
@@ -95,7 +98,7 @@ paths:
         status: backed
         internal: GET /api/v1/vehicles?fleetId=
       security:
-        - partnerOAuth: [fleet.read]
+        - clientOAuth: [fleet.read]
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
         - name: fleetId
@@ -133,7 +136,7 @@ paths:
         status: backed
         internal: GET /api/v1/vehicles/{id}
       security:
-        - partnerOAuth: [fleet.read]
+        - clientOAuth: [fleet.read]
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/VehicleId'
@@ -154,9 +157,9 @@ paths:
       summary: List drivers (minimal personal data)
       x-fleetman-implementation:
         status: backed
-        internal: GET /api/v1/drivers?fleetId= (fields reduced to the partner view)
+        internal: GET /api/v1/drivers?fleetId= (fields reduced to the integration view)
       security:
-        - partnerOAuth: [fleet.read]
+        - clientOAuth: [fleet.read]
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
         - name: fleetId
@@ -196,7 +199,7 @@ paths:
         status: backed
         internal: GET /api/v1/trips/availability?startDate=&startTime=&scheduledReturn=&fleetId=
       security:
-        - partnerOAuth: [availability.read]
+        - clientOAuth: [availability.read]
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
         - name: from
@@ -247,7 +250,7 @@ paths:
         status: planned
         reuses: trip creation rules (CreateTrip) and availability checks
       security:
-        - partnerOAuth: [assignment.write]
+        - clientOAuth: [assignment.write]
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/CorrelationId'
@@ -281,7 +284,7 @@ paths:
       x-fleetman-implementation:
         status: planned
       security:
-        - partnerOAuth: [assignment.write]
+        - clientOAuth: [assignment.write]
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/RequestId'
@@ -304,7 +307,7 @@ paths:
         status: planned
         reuses: trip cancellation (POST /api/v1/trips/{id}/cancel) once accepted
       security:
-        - partnerOAuth: [assignment.write]
+        - clientOAuth: [assignment.write]
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/CorrelationId'
@@ -336,7 +339,7 @@ paths:
         status: backed
         internal: GET /api/v1/trips (filters by date and pagination to add on the server side)
       security:
-        - partnerOAuth: [mission.read]
+        - clientOAuth: [mission.read]
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
         - name: fleetId
@@ -381,7 +384,7 @@ paths:
         status: backed
         internal: GET /api/v1/trips/{id}
       security:
-        - partnerOAuth: [mission.read]
+        - clientOAuth: [mission.read]
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/MissionId'
@@ -403,7 +406,7 @@ paths:
         status: backed
         internal: GET /api/v1/trips/{tripId}/positions
       security:
-        - partnerOAuth: [mission.read]
+        - clientOAuth: [mission.read]
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/MissionId'
@@ -426,18 +429,20 @@ paths:
                     items: { $ref: '#/components/schemas/Position' }
         '404': { $ref: '#/components/responses/NotFound' }
 
-  /missions/{missionId}/links:
+  /missions/{missionId}/references:
     put:
       tags: [Missions]
-      operationId: setMissionLinks
-      summary: Link parcels and a tracked object to a mission
+      operationId: setMissionReferences
+      summary: Attach your own references to a mission
       description: |
-        Records the external references carried by the mission: TiiBnTick parcels, the Geofence (G3)
-        tracked object, the G1 order. Replaces the previous links. Allowed until the mission is completed.
+        Records the identifiers your system uses for this mission (an order, parcels, a tracked object, a
+        ticket...), so that you can match FleetMan's missions and events with your own data. Replaces the
+        references previously set by your application; references set by other applications are kept.
+        Allowed until the mission is completed.
       x-fleetman-implementation:
         status: planned
       security:
-        - partnerOAuth: [mission.link]
+        - clientOAuth: [mission.reference]
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/CorrelationId'
@@ -446,13 +451,27 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/MissionLinks' }
+            schema:
+              type: object
+              required: [references]
+              properties:
+                references:
+                  type: array
+                  maxItems: 200
+                  items: { $ref: '#/components/schemas/ExternalReference' }
       responses:
         '200':
-          description: Links recorded.
+          description: References recorded; the answer lists all references of the mission.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/MissionLinks' }
+              schema:
+                type: object
+                required: [missionId, references]
+                properties:
+                  missionId: { type: string, format: uuid }
+                  references:
+                    type: array
+                    items: { $ref: '#/components/schemas/ExternalReference' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
@@ -465,7 +484,7 @@ paths:
         status: backed
         internal: GET /api/v1/operations/incidents (date filters and pagination to add)
       security:
-        - partnerOAuth: [incident.read]
+        - clientOAuth: [incident.read]
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
         - name: fleetId
@@ -497,7 +516,7 @@ paths:
     post:
       tags: [Incidents]
       operationId: reportIncident
-      summary: Report an incident (device alert, geofence breach...)
+      summary: Report an incident detected by your system
       description: |
         Creates an incident on a vehicle, as a fleet manager would. A `HIGH` or `CRITICAL` incident on a
         vehicle that is not drivable immobilises the vehicle and interrupts its current mission.
@@ -505,7 +524,7 @@ paths:
         status: backed
         internal: POST /api/v1/operations/incidents
       security:
-        - partnerOAuth: [incident.write]
+        - clientOAuth: [incident.write]
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/CorrelationId'
@@ -533,7 +552,7 @@ paths:
         status: backed
         internal: GET /api/v1/kpis/fleet/{fleetId}?period=
       security:
-        - partnerOAuth: [analytics.read]
+        - clientOAuth: [analytics.read]
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
         - name: fleetId
@@ -560,14 +579,14 @@ paths:
       operationId: submitReassignmentSuggestion
       summary: Suggest another vehicle or driver for a mission
       description: |
-        For the AI core (G6), e.g. when a delay risk is predicted. FleetMan re-checks the suggestion
+        For an optimisation, planning or prediction system, e.g. when a delay risk is detected. FleetMan re-checks the suggestion
         against all its rules immediately and returns the result; a valid suggestion is shown to the
         fleet manager, who applies it or not. Nothing changes without that decision.
       x-fleetman-implementation:
         status: planned
         reuses: availability checks and trip reassignment (PATCH /api/v1/trips/{id}/vehicle, /driver)
       security:
-        - partnerOAuth: [suggestion.write]
+        - clientOAuth: [suggestion.write]
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/CorrelationId'
@@ -587,13 +606,13 @@ paths:
 
 components:
   securitySchemes:
-    partnerOAuth:
+    clientOAuth:
       type: oauth2
       description: |
-        Machine-to-machine authentication (OAuth 2.0 client credentials). Each partner application
+        Machine-to-machine authentication (OAuth 2.0 client credentials). Each client application
         receives a client id and secret, issued through the Yowyob Kernel, and the scopes it needs.
         The token is sent as `Authorization: Bearer <token>`. A token also carries the companies that
-        authorised the partner; requests outside them answer 403.
+        authorised the client; requests outside them answer 403.
         The token URL below is an assumption to confirm with the Kernel team: issuing tokens to machine
         clients through the Kernel has not been verified yet.
       flows:
@@ -604,7 +623,7 @@ components:
             availability.read: Read free capacity on a slot
             assignment.write: Create, read and cancel assignment requests
             mission.read: Read missions, stops and positions
-            mission.link: Link parcels and tracked objects to missions
+            mission.reference: Attach external references to missions
             incident.read: Read incidents
             incident.write: Report incidents
             analytics.read: Read KPIs and history
@@ -662,12 +681,12 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
     Forbidden:
-      description: Scope missing, or resource outside the companies that authorised the partner.
+      description: Scope missing, or resource outside the companies that authorised the client.
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
     NotFound:
-      description: Unknown resource (or not visible to the partner).
+      description: Unknown resource (or not visible to the client).
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -694,7 +713,7 @@ components:
             code: DRV_011
             detail: Le permis de ce chauffeur ne couvre pas la catégorie C exigée pour ce type de véhicule.
     TooManyRequests:
-      description: Rate limit reached, or the same Idempotency-Key is still being processed; retry after `Retry-After` seconds.
+      description: Rate limit reached (per client application), or the same Idempotency-Key is still being processed; retry after `Retry-After` seconds.
       headers:
         Retry-After:
           schema: { type: integer }
@@ -713,7 +732,7 @@ components:
         status: { type: integer }
         code:
           type: string
-          description: Stable error code; the partner branches on it, never on the text.
+          description: Stable error code; clients branch on it, never on the text.
           example: TRP_013
         detail:
           type: string
@@ -760,9 +779,6 @@ components:
         model: { type: string }
         status: { $ref: '#/components/schemas/VehicleStatus' }
         currentDriverId: { type: [string, 'null'], format: uuid }
-        geofenceObjectId:
-          type: [string, 'null']
-          description: Id of the matching object in the Geofence system (G3), when linked.
         lastPosition:
           oneOf:
             - $ref: '#/components/schemas/Position'
@@ -770,7 +786,7 @@ components:
 
     Driver:
       type: object
-      description: Partner view of a driver, limited to what an assignment needs.
+      description: Integration view of a driver, limited to what an assignment needs.
       required: [id, fleetId, displayName, status]
       properties:
         id: { type: string, format: uuid }
@@ -835,10 +851,10 @@ components:
         contactName: { type: string }
         contactPhone: { type: string }
         instructions: { type: string, maxLength: 500 }
-        parcelIds:
+        references:
           type: array
-          description: TiiBnTick parcels handled at this stop.
-          items: { type: string }
+          description: Your references for what is handled at this stop (e.g. parcel ids).
+          items: { $ref: '#/components/schemas/ExternalReference' }
 
     AssignmentRequestInput:
       type: object
@@ -846,8 +862,8 @@ components:
       properties:
         externalRef:
           type: string
-          description: The caller's own id for this order (e.g. G1 order number); unique per partner.
-          example: G1-ORD-2026-000184
+          description: Your own id for this request (order number, job id); unique per client application.
+          example: ORD-2026-000184
         fleetId: { type: string, format: uuid }
         from: { type: string, format: date-time }
         to: { type: string, format: date-time }
@@ -866,7 +882,10 @@ components:
               type: array
               minItems: 1
               items: { $ref: '#/components/schemas/StopInput' }
-        links: { $ref: '#/components/schemas/MissionLinks' }
+        references:
+          type: array
+          description: References to attach to the resulting mission.
+          items: { $ref: '#/components/schemas/ExternalReference' }
         expiresAt:
           type: string
           format: date-time
@@ -939,22 +958,25 @@ components:
               completedAt: { type: [string, 'null'], format: date-time }
               failureReason: { type: [string, 'null'] }
               delayMinutes: { type: [integer, 'null'] }
-        links: { $ref: '#/components/schemas/MissionLinks' }
+        references:
+          type: array
+          items: { $ref: '#/components/schemas/ExternalReference' }
         assignmentRequestId: { type: [string, 'null'], format: uuid }
 
-    MissionLinks:
+    ExternalReference:
       type: object
+      description: An identifier from another system, attached to a FleetMan object.
+      required: [system, type, id]
       properties:
-        orderRef:
-          type: [string, 'null']
-          description: G1 order reference.
-        parcelIds:
-          type: array
-          description: TiiBnTick parcel ids carried by the mission.
-          items: { type: string }
-        geofenceObjectId:
-          type: [string, 'null']
-          description: Tracked object in the Geofence system (G3).
+        system:
+          type: string
+          description: Name of your system, as registered with your client application.
+          example: my-logistics-app
+        type:
+          type: string
+          description: What the id designates in your system.
+          example: parcel
+        id: { type: string, example: PKG-88412 }
 
     Position:
       type: object
@@ -990,7 +1012,7 @@ components:
         vehicleDrivable: { type: boolean, default: true }
         source:
           type: string
-          description: Reporting system, e.g. `geofence-g3`, `device-g2`.
+          description: Reporting system or device, e.g. `tracking-device`, `zone-alert`.
 
     Incident:
       type: object

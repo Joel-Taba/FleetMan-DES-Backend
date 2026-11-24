@@ -53,6 +53,7 @@ public class IntegrationApiService {
     private final TripAvailabilityService availabilityService;
     private final ManageIncidentUseCase incidents;
     private final KpiService kpis;
+    private final MissionReferenceStore references;
 
     // ── Vues publiées (forme du contrat fleetman-integration-api.v1) ─────────
 
@@ -244,7 +245,7 @@ public class IntegrationApiService {
             if (from != null) q.and("t.start_date >= :from", "from", from);
             if (to != null) q.and("t.start_date <= :to", "to", to);
             return q.page("ORDER BY t.start_date DESC, t.start_time DESC, t.id", page, size, IntegrationApiService::mission)
-                    .flatMap(p -> withStops(p.items()).map(items -> new PageOf<>(p.page(), p.size(), p.totalItems(), items)));
+                    .flatMap(p -> withDetails(p.items()).map(items -> new PageOf<>(p.page(), p.size(), p.totalItems(), items)));
         }));
     }
 
@@ -252,7 +253,7 @@ public class IntegrationApiService {
         return new Query(MISSION_SELECT).bind("companies", array(companies)).and("t.id = :id", "id", missionId)
                 .rows(IntegrationApiService::mission).collectList()
                 .flatMap(list -> list.isEmpty() ? denyOrMissing(MISSION_OWNER, missionId, "Mission")
-                        : withStops(list).map(l -> l.get(0)));
+                        : withDetails(list).map(l -> l.get(0)));
     }
 
     private static final String MISSION_OWNER = "SELECT f.company_id FROM fleet.trips t "
@@ -407,21 +408,38 @@ public class IntegrationApiService {
         }
     }
 
-    private Mono<List<MissionView>> withStops(List<MissionView> missions) {
+    /**
+     * Complète une page de missions : arrêts, références externes (toutes applications) et demande
+     * d'affectation d'origine. Trois requêtes par page, quel que soit le nombre de missions.
+     */
+    private Mono<List<MissionView>> withDetails(List<MissionView> missions) {
         if (missions.isEmpty()) return Mono.just(missions);
-        UUID[] ids = missions.stream().map(MissionView::id).toArray(UUID[]::new);
-        return db.sql("""
+        List<UUID> idList = missions.stream().map(MissionView::id).toList();
+        UUID[] ids = idList.toArray(UUID[]::new);
+        Mono<Map<UUID, Collection<StopView>>> stops = db.sql("""
                         SELECT id, trip_id, sequence, stop_type, location, planned_arrival, status, arrived_at,
                                completed_at, failure_reason
                         FROM fleet.trip_stops WHERE trip_id = ANY(:ids) ORDER BY trip_id, sequence
                         """)
                 .bind("ids", ids)
                 .map(r -> Map.entry(r.get("trip_id", UUID.class), stop(r)))
-                .all().collectMultimap(Map.Entry::getKey, Map.Entry::getValue)
-                .map(byTrip -> missions.stream().map(m -> new MissionView(m.id(), m.code(), m.fleetId(), m.vehicleId(),
+                .all().collectMultimap(Map.Entry::getKey, Map.Entry::getValue);
+        // Une mission vient d'au plus une demande acceptée ; à défaut, la plus récente qui la cite.
+        Mono<Map<UUID, UUID>> requests = db.sql("""
+                        SELECT DISTINCT ON (trip_id) trip_id, id FROM fleet.integration_assignment_requests
+                        WHERE trip_id = ANY(:ids)
+                        ORDER BY trip_id, (status = 'ACCEPTED') DESC, created_at DESC
+                        """)
+                .bind("ids", ids)
+                .map(r -> Map.entry(r.get("trip_id", UUID.class), r.get("id", UUID.class)))
+                .all().collectMap(Map.Entry::getKey, Map.Entry::getValue);
+        return Mono.zip(stops, references.forMissions(idList), requests)
+                .map(t -> missions.stream().map(m -> new MissionView(m.id(), m.code(), m.fleetId(), m.vehicleId(),
                         m.vehiclePlate(), m.driverId(), m.status(), m.interrupted(), m.object(), m.scheduledStart(),
                         m.scheduledReturn(), m.departedAt(), m.arrivedAt(), m.completedAt(), m.distanceKm(),
-                        List.copyOf(byTrip.getOrDefault(m.id(), List.of())), m.references(), m.assignmentRequestId()))
+                        List.copyOf(t.getT1().getOrDefault(m.id(), List.of())),
+                        List.copyOf(t.getT2().getOrDefault(m.id(), List.of())),
+                        t.getT3().get(m.id())))
                         .toList());
     }
 

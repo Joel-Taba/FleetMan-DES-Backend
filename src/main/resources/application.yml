@@ -146,6 +146,12 @@ application:
   document:
     hub: ${DOCUMENT_HUB:local}
 
+  # API d'intégration (applications clientes, /api/integration/v1) : jetons HS256 signés par FleetMan.
+  # INTEGRATION_TOKEN_SECRET (32 caractères au moins) est obligatoire dès qu'il y a plusieurs instances.
+  integration:
+    token-secret: ${INTEGRATION_TOKEN_SECRET:}
+    token-ttl-seconds: ${INTEGRATION_TOKEN_TTL:3600}
+
   # Envoi d'emails transactionnels (rejet de souscription)
   mail:
     enabled: ${MAIL_ENABLED:true}

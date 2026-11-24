@@ -268,3 +268,7 @@ databaseChangeLog:
   #     (seuls chauffeurs et véhicules changent de flotte, leur historique reste à l'ancienne).
   - include:
       file: db/changelog/changes/075-operations-fleet.sql
+  # 76. API d'intégration : applications clientes (identifiant, empreinte du secret, droits)
+  #     et entreprises qui les autorisent à utiliser leurs flottes.
+  - include:
+      file: db/changelog/changes/076-integration-clients.sql

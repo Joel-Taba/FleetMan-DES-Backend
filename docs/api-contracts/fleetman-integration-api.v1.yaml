@@ -18,9 +18,8 @@ info:
     | Propose a better vehicle or driver for a mission | `submitReassignmentSuggestion` |
 
     **Status of this contract.** Version 1 is a draft. Each operation states, in
-    `x-fleetman-implementation`, whether it is backed by a FleetMan service that already exists
-    (`backed`: the business logic and its rules are in place, only the integration route has to be
-    exposed) or has to be built (`planned`).
+    `x-fleetman-implementation`, whether it can be called today (`available`) or has to be built
+    (`planned`). Nothing in a `planned` operation is available yet.
 
     **Rules that every client must know**
     - FleetMan keeps the last word on its resources: an assignment requested by a client only becomes
@@ -45,6 +44,8 @@ security:
   - clientOAuth: []
 
 tags:
+  - name: Access
+    description: Getting an access token.
   - name: Resources
     description: Fleets, vehicles and drivers a client may see.
   - name: Availability
@@ -61,13 +62,64 @@ tags:
     description: Reassignment suggestions from an optimisation or planning system, re-checked by FleetMan before any effect.
 
 paths:
+  /oauth/token:
+    post:
+      tags: [Access]
+      operationId: getToken
+      summary: Get an access token (OAuth 2.0 client credentials)
+      description: |
+        Exchanges the client id and secret for an access token valid one hour. Ask for a new token when
+        it expires (there is no refresh token). Errors follow RFC 6749: `invalid_client` (401),
+        `unsupported_grant_type`, `invalid_scope` (400).
+      x-fleetman-implementation:
+        status: available
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type]
+              properties:
+                grant_type: { type: string, enum: [client_credentials] }
+                client_id: { type: string, example: fmc_3f9a1c0d7e2b4a6c8d10 }
+                client_secret: { type: string, description: Or send id and secret with HTTP Basic. }
+                scope:
+                  type: string
+                  description: Space-separated subset of the client's scopes; all of them when omitted.
+                  example: availability.read mission.read
+      responses:
+        '200':
+          description: Token issued.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, token_type, expires_in, scope]
+                properties:
+                  access_token: { type: string }
+                  token_type: { type: string, enum: [Bearer] }
+                  expires_in: { type: integer, example: 3600 }
+                  scope: { type: string, example: availability.read mission.read }
+        '400':
+          description: Unsupported grant type or scope not granted to the client.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OAuthError' }
+        '401':
+          description: Unknown client, wrong secret or revoked client.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OAuthError' }
+
   /fleets:
     get:
       tags: [Resources]
       operationId: listFleets
       summary: List the fleets the client may use
       x-fleetman-implementation:
-        status: backed
+        status: available
         internal: GET /api/v1/fleets (scoped to the companies that authorised the client)
       security:
         - clientOAuth: [fleet.read]
@@ -95,7 +147,7 @@ paths:
       operationId: listVehicles
       summary: List vehicles
       x-fleetman-implementation:
-        status: backed
+        status: available
         internal: GET /api/v1/vehicles?fleetId=
       security:
         - clientOAuth: [fleet.read]
@@ -133,7 +185,7 @@ paths:
       operationId: getVehicle
       summary: Get a vehicle and its last known position
       x-fleetman-implementation:
-        status: backed
+        status: available
         internal: GET /api/v1/vehicles/{id}
       security:
         - clientOAuth: [fleet.read]
@@ -156,7 +208,7 @@ paths:
       operationId: listDrivers
       summary: List drivers (minimal personal data)
       x-fleetman-implementation:
-        status: backed
+        status: available
         internal: GET /api/v1/drivers?fleetId= (fields reduced to the integration view)
       security:
         - clientOAuth: [fleet.read]
@@ -196,7 +248,7 @@ paths:
         overlapping trip or shift, driver working-time limits. The answer is a snapshot: the slot is
         only reserved by an accepted assignment request.
       x-fleetman-implementation:
-        status: backed
+        status: available
         internal: GET /api/v1/trips/availability?startDate=&startTime=&scheduledReturn=&fleetId=
       security:
         - clientOAuth: [availability.read]
@@ -336,7 +388,7 @@ paths:
       operationId: listMissions
       summary: List missions
       x-fleetman-implementation:
-        status: backed
+        status: available
         internal: GET /api/v1/trips (filters by date and pagination to add on the server side)
       security:
         - clientOAuth: [mission.read]
@@ -381,7 +433,7 @@ paths:
       operationId: getMission
       summary: Get a mission, its stops and its progress
       x-fleetman-implementation:
-        status: backed
+        status: available
         internal: GET /api/v1/trips/{id}
       security:
         - clientOAuth: [mission.read]
@@ -403,7 +455,7 @@ paths:
       operationId: getMissionPositions
       summary: Positions recorded during a mission
       x-fleetman-implementation:
-        status: backed
+        status: available
         internal: GET /api/v1/trips/{tripId}/positions
       security:
         - clientOAuth: [mission.read]
@@ -481,7 +533,7 @@ paths:
       operationId: listIncidents
       summary: List incidents
       x-fleetman-implementation:
-        status: backed
+        status: available
         internal: GET /api/v1/operations/incidents (date filters and pagination to add)
       security:
         - clientOAuth: [incident.read]
@@ -521,7 +573,7 @@ paths:
         Creates an incident on a vehicle, as a fleet manager would. A `HIGH` or `CRITICAL` incident on a
         vehicle that is not drivable immobilises the vehicle and interrupts its current mission.
       x-fleetman-implementation:
-        status: backed
+        status: available
         internal: POST /api/v1/operations/incidents
       security:
         - clientOAuth: [incident.write]
@@ -549,7 +601,7 @@ paths:
       operationId: getFleetKpis
       summary: KPIs of a fleet for a period
       x-fleetman-implementation:
-        status: backed
+        status: available
         internal: GET /api/v1/kpis/fleet/{fleetId}?period=
       security:
         - clientOAuth: [analytics.read]
@@ -610,14 +662,16 @@ components:
       type: oauth2
       description: |
         Machine-to-machine authentication (OAuth 2.0 client credentials). Each client application
-        receives a client id and secret, issued through the Yowyob Kernel, and the scopes it needs.
-        The token is sent as `Authorization: Bearer <token>`. A token also carries the companies that
-        authorised the client; requests outside them answer 403.
-        The token URL below is an assumption to confirm with the Kernel team: issuing tokens to machine
-        clients through the Kernel has not been verified yet.
+        receives a client id and a secret from the FleetMan team, with the scopes it needs, and exchanges
+        them for a short-lived access token (one hour) at the token URL below (form fields `grant_type`,
+        `client_id`, `client_secret`, optional `scope`; HTTP Basic is accepted for the credentials).
+        The token is sent as `Authorization: Bearer <token>`. FleetMan checks on every request that the
+        client is still active and which companies authorise it: revoking the client or withdrawing a
+        company takes effect at once, even on tokens already issued. Requests outside the authorised
+        companies answer 403.
       flows:
         clientCredentials:
-          tokenUrl: https://kernel-core.yowyob.com/kernel-api/oauth2/token
+          tokenUrl: https://traefikdev.yowyob.com/fleet-management/api/integration/v1/oauth/token
           scopes:
             fleet.read: Read fleets, vehicles and drivers
             availability.read: Read free capacity on a slot
@@ -643,7 +697,7 @@ components:
       name: X-Correlation-Id
       in: header
       required: false
-      description: Id that ties a request to the caller's flow; echoed in the answer and in the events it triggers.
+      description: Id that ties a request to the caller's flow; echoed in the answer (echoing it in the events it triggers is planned).
       schema: { type: string, maxLength: 100 }
     Page:
       name: page
@@ -722,6 +776,13 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
 
   schemas:
+    OAuthError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, enum: [invalid_client, unsupported_grant_type, invalid_scope] }
+        error_description: { type: string }
+
     Problem:
       type: object
       description: Error body (RFC 9457 Problem Details) with a stable FleetMan code.

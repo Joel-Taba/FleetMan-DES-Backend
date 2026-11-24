@@ -10,8 +10,8 @@ system, an analytics or planning tool.
 | [`fleetman-events.v1.asyncapi.yaml`](fleetman-events.v1.asyncapi.yaml) | AsyncAPI 3.0 | Kafka events FleetMan publishes (and those it consumes) |
 | [`fleetman-integration-api.v1.html`](fleetman-integration-api.v1.html) | HTML | Readable version of the REST contract (open it in a browser) |
 
-Status: **version 1, draft**. Every operation and event says whether it already exists in FleetMan
-(`backed` / `published`) or has to be built (`planned`). Nothing in a `planned` item is available yet.
+Status: **version 1, draft**. Every operation and event says whether it can be used today
+(`available` / `published`) or has to be built (`planned`). Nothing in a `planned` item is available yet.
 
 ## 1. What you can do
 
@@ -29,22 +29,25 @@ Status: **version 1, draft**. Every operation and event says whether it already 
 ## 2. Getting access
 
 1. Ask the FleetMan team for a client application, naming the operations you need.
-2. FleetMan registers it and returns a **client id and secret** with the matching **scopes**
-   (`availability.read`, `assignment.write`, `mission.read`, ...).
-3. Each company using FleetMan decides which client applications may use its fleets. An application
-   only ever sees the fleets of the companies that authorised it.
+2. The FleetMan super administrator registers it and gives you a **client id** (`fmc_...`) and a
+   **secret** (`fms_...`) with the matching **scopes** (`availability.read`, `mission.read`, ...).
+   The secret is shown only once: keep it in a secret store, never in your code or in a browser.
+3. Each company using FleetMan decides which client applications may use its fleets (its administrator
+   authorises or withdraws your application in FleetMan). You only ever see the fleets of the companies
+   that authorised you; a withdrawal or a revocation takes effect at once.
 
 ## 3. Calling the API
 
 Base URL: `https://traefikdev.yowyob.com/fleet-management/api/integration/v1` (always through the API gateway).
 
-Get a token (OAuth 2.0 client credentials), then send it on every call. The token URL below is an
-assumption still to be confirmed (see section 8):
+Get a token (OAuth 2.0 client credentials, valid one hour), then send it on every call. Ask for a new
+token when it expires:
 
 ```bash
-TOKEN=$(curl -s -X POST https://kernel-core.yowyob.com/kernel-api/oauth2/token \
+BASE=https://traefikdev.yowyob.com/fleet-management/api/integration/v1
+TOKEN=$(curl -s -X POST $BASE/oauth/token \
   -d grant_type=client_credentials -d client_id=$CLIENT_ID -d client_secret=$CLIENT_SECRET \
-  -d scope="availability.read assignment.write mission.read" | jq -r .access_token)
+  -d scope="availability.read mission.read" | jq -r .access_token)
 
 curl -H "Authorization: Bearer $TOKEN" \
   "$BASE/availability?from=2026-11-25T08:00:00%2B01:00&to=2026-11-25T12:00:00%2B01:00&fleetId=$FLEET"
@@ -55,7 +58,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 | Rule | Why |
 |---|---|
 | Send an `Idempotency-Key` (a new UUID per action) on every `POST`/`PUT`, and reuse the same key when you retry | A retry after a timeout or a lost answer returns the stored answer instead of doing the action twice |
-| Send `X-Correlation-Id` with your own flow id | FleetMan echoes it in the events the request triggers |
+| Send `X-Correlation-Id` with your own flow id | FleetMan echoes it in the answer (in the events the request triggers: planned) |
 | Branch on the error `code`, never on the `detail` text | Codes are stable; texts are in French and may change |
 | Ignore unknown fields | FleetMan may add fields within version 1 |
 | On `429`, wait `Retry-After` seconds | Rate limit per client application, or the same key still being processed |
@@ -85,10 +88,10 @@ Errors use RFC 9457 Problem Details with a FleetMan `code`:
 
 | Status | Meaning | Examples of `code` |
 |---|---|---|
-| 400 | Invalid input (`fields` lists each invalid field) | |
-| 401 | Missing or expired token | `AUTH_001`, `AUTH_005` |
-| 403 | Scope missing or resource outside the authorised companies | |
-| 404 | Unknown or not visible | |
+| 400 | Invalid input (`fields` lists each invalid field) | `INT_006` slot, `INT_007` Idempotency-Key, `INT_011` field |
+| 401 | Missing, invalid or expired token; client revoked | `INT_001` token, `INT_002` client revoked |
+| 403 | Scope missing or resource outside the authorised companies | `INT_003` scope, `INT_004` company |
+| 404 | Unknown | `INT_005` |
 | 409 | State does not allow it (slot taken, mission already departed) | `TRP_013` vehicle busy, `TRP_014` driver busy |
 | 422 | A FleetMan rule refuses it | `DRV_011` licence category, `DRV_026` other fleet |
 | 429 | Too many requests | |
@@ -132,14 +135,14 @@ Details and examples: [`fleetman-events.v1.asyncapi.yaml`](fleetman-events.v1.as
 
 | Item | Status |
 |---|---|
-| Fleets, vehicles, drivers, availability, missions (read), positions, incidents (read and report), KPIs | Backed by existing FleetMan services: only the integration routes, scopes and field mapping remain |
+| Token, fleets, vehicles, drivers, availability, missions (read), positions, incidents (read and report), KPIs | Available |
 | Assignment requests, mission references, reassignment suggestions | Planned |
 | Events `fleet.maintenance.created`, `fleet.incident.reported` | Published today |
 | Events on missions, assignment requests, vehicle status | Planned |
 
 ## 8. Open points
 
-- Token issuance for client applications (OAuth 2.0 client credentials): the Kernel endpoint shown above
-  is an assumption to confirm.
+- Tokens are issued by FleetMan itself. If the Yowyob Kernel later issues machine tokens, FleetMan can
+  accept them as well without changing this contract.
 - Rate limits per client application (to be set on the API gateway).
 - Expiry of an undecided assignment request (default proposed: 2 hours before the slot).

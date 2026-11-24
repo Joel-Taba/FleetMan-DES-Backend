@@ -106,7 +106,10 @@ public class IdempotencyWebFilter implements WebFilter {
             Authentication auth,
             UUID idempotencyKey
     ) {
-        UUID userId = ((AuthPort.UserDetail) auth.getPrincipal()).id();
+        // Utilisateur, ou application cliente de l'API d'intégration : chacun a son propre espace de clés.
+        UUID userId = auth.getPrincipal() instanceof com.yowyob.fleet.infrastructure.config.security.integration.IntegrationPrincipal client
+                ? client.id()
+                : ((AuthPort.UserDetail) auth.getPrincipal()).id();
         String endpoint = request.getURI().getPath();
         String method = request.getMethod().name();
 
@@ -260,6 +263,10 @@ public class IdempotencyWebFilter implements WebFilter {
             return false;
         }
         String path = request.getURI().getPath();
+        // API d'intégration : mêmes garanties pour les applications clientes (sauf l'émission de jeton).
+        if (path.startsWith("/api/integration/")) {
+            return !path.endsWith("/oauth/token");
+        }
         return path.startsWith("/api/v1/")
                 && !path.startsWith("/api/v1/sync/")
                 && !path.startsWith("/api/v1/auth/")

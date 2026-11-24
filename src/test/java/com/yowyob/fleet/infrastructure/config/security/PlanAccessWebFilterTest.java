@@ -18,6 +18,8 @@ class PlanAccessWebFilterTest {
         assertEquals(Optional.of(PlanFeature.OPERATIONS), PlanAccessWebFilter.requiredFeature("/api/v1/operations/fuel-recharges"));
         assertEquals(Optional.of(PlanFeature.DOCUMENTS), PlanAccessWebFilter.requiredFeature("/api/v1/vehicles/1/documents"));
         assertEquals(Optional.of(PlanFeature.ALERTS), PlanAccessWebFilter.requiredFeature("/api/v1/alerts/rules"));
+        assertEquals(Optional.of(PlanFeature.TRIPS), PlanAccessWebFilter.requiredFeature("/api/v1/assignment-requests/1/accept"));
+        assertEquals(Optional.of(PlanFeature.ASSIGNMENTS), PlanAccessWebFilter.requiredFeature("/api/v1/assignments/1"));
     }
 
     @Test

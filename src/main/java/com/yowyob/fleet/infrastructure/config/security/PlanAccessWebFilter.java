@@ -44,6 +44,8 @@ public class PlanAccessWebFilter implements WebFilter {
     /** Préfixe de route → fonctionnalité du plan exigée. */
     private static final Map<String, PlanFeature> FEATURE_BY_PREFIX = Map.ofEntries(
             Map.entry("/api/v1/trips", PlanFeature.TRIPS),
+            // Accepter une demande d'affectation crée un trajet : même fonctionnalité que les trajets.
+            Map.entry("/api/v1/assignment-requests", PlanFeature.TRIPS),
             Map.entry("/api/v1/schedules", PlanFeature.SCHEDULES),
             Map.entry("/api/v1/assignments", PlanFeature.ASSIGNMENTS),
             Map.entry("/api/v1/operations/", PlanFeature.OPERATIONS),

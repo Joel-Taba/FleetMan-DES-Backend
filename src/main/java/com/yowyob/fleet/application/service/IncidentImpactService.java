@@ -1,5 +1,6 @@
 package com.yowyob.fleet.application.service;
 
+import com.yowyob.fleet.application.service.integration.IntegrationEventRecorder;
 import com.yowyob.fleet.domain.model.Assignment;
 import com.yowyob.fleet.domain.model.Incident;
 import com.yowyob.fleet.domain.ports.out.AssignmentPersistencePort;
@@ -45,6 +46,8 @@ public class IncidentImpactService {
     private final IncidentPersistencePort incidentPersistence;
     private final AssignmentPersistencePort assignmentPort;
     private final IncidentNotifier notifier;
+    /** Événements des applications clientes (véhicule, mission interrompue / reprise), publiés après validation. */
+    private final IntegrationEventRecorder events;
 
     /** Applique (ou lève) l'immobilisation selon l'état courant de l'incident, déjà enregistré. */
     public Mono<Incident> applyImpact(Incident incident) {
@@ -106,9 +109,12 @@ public class IncidentImpactService {
                 .filter(v -> v.getDeletedAt() == null)
                 .flatMap(vehicle -> {
                     if (!MAINTENANCE.equals(vehicle.getStatus())) {
+                        String before = vehicle.getStatus();
                         vehicle.setStatus(MAINTENANCE);
                         vehicle.setNew(false);
-                        return vehicleRepository.save(vehicle).thenReturn(true);
+                        return vehicleRepository.save(vehicle)
+                                .then(events.vehicleStatusChanged(vehicleId, before, MAINTENANCE, incidentReason(incident)))
+                                .thenReturn(true);
                     }
                     // Déjà en MAINTENANCE : on ne partage l'immobilisation que si elle vient
                     // d'un autre incident (sinon c'est une maintenance, qu'on ne doit pas lever).
@@ -133,7 +139,7 @@ public class IncidentImpactService {
         Mono<Void> freeVehicle = otherImmobilizingIncident(incident).hasElement()
                 .flatMap(stillHeld -> Boolean.TRUE.equals(stillHeld)
                         ? Mono.<Void>empty()
-                        : freeVehicle(vehicleId).then(resumeTrips(incident, actorId)));
+                        : freeVehicle(vehicleId, incident).then(resumeTrips(incident, actorId)));
         return incidentPersistence.save(incident)
                 .flatMap(saved -> freeVehicle.thenReturn(saved));
     }
@@ -145,14 +151,17 @@ public class IncidentImpactService {
                 .next();
     }
 
-    private Mono<Void> freeVehicle(UUID vehicleId) {
+    private Mono<Void> freeVehicle(UUID vehicleId, Incident incident) {
         return vehicleRepository.findById(vehicleId)
                 .filter(v -> MAINTENANCE.equals(v.getStatus()))
                 .flatMap(vehicle -> tripRepository.existsInProgressTripForVehicle(vehicleId, null)
                         .flatMap(onTrip -> {
-                            vehicle.setStatus(Boolean.TRUE.equals(onTrip) ? "ON_TRIP" : "AVAILABLE");
+                            String next = Boolean.TRUE.equals(onTrip) ? "ON_TRIP" : "AVAILABLE";
+                            vehicle.setStatus(next);
                             vehicle.setNew(false);
-                            return vehicleRepository.save(vehicle);
+                            return vehicleRepository.save(vehicle)
+                                    .flatMap(saved -> events.vehicleStatusChanged(vehicleId, MAINTENANCE, next,
+                                            incidentReason(incident)).thenReturn(saved));
                         }))
                 .doOnNext(v -> log.info("✅ Véhicule {} libéré après résolution d'incident → {}",
                         vehicleId, v.getStatus()))
@@ -168,7 +177,9 @@ public class IncidentImpactService {
                     trip.setResumedAt(null);
                     trip.setInterruptionIncidentId(incident.getId());
                     trip.setNew(false);
-                    return tripRepository.save(trip);
+                    return tripRepository.save(trip)
+                            .flatMap(saved -> events.missionInterrupted(saved.getId(), saved.getStatus(), incident.getId())
+                                    .thenReturn(saved));
                 })
                 .concatMap(trip -> notifier.tripInterrupted(incident, trip.getId(), trip.getTripCode(), trip.getDriverId(), actorId)
                         .onErrorResume(e -> Mono.empty()))
@@ -183,12 +194,19 @@ public class IncidentImpactService {
                 .flatMap(trip -> {
                     trip.setResumedAt(now);
                     trip.setNew(false);
-                    return tripRepository.save(trip);
+                    return tripRepository.save(trip)
+                            .flatMap(saved -> events.missionResumed(saved.getId(), saved.getStatus(),
+                                    saved.getInterruptionIncidentId()).thenReturn(saved));
                 })
                 .concatMap(trip -> notifier.tripResumed(incident, trip.getId(), trip.getTripCode(), trip.getDriverId(),
                                 trip.getFleetId(), actorId)
                         .onErrorResume(e -> Mono.empty()))
                 .then();
+    }
+
+    /** Motif d'un changement de statut de véhicule dû à un incident : « incident:<incidentId> ». */
+    private static String incidentReason(Incident incident) {
+        return "incident:" + incident.getId();
     }
 
     /** Vrai si le véhicule est retenu par un incident grave ouvert (empêche de le libérer à la main). */

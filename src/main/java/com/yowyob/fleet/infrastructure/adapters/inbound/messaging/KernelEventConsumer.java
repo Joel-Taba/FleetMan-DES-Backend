@@ -1,5 +1,6 @@
 package com.yowyob.fleet.infrastructure.adapters.inbound.messaging;
 
+import com.yowyob.fleet.application.service.integration.IntegrationEventRecorder;
 import com.yowyob.fleet.infrastructure.adapters.outbound.persistence.repository.DriverR2dbcRepository;
 import com.yowyob.fleet.infrastructure.adapters.outbound.persistence.repository.FleetR2dbcRepository;
 import com.yowyob.fleet.infrastructure.adapters.outbound.persistence.repository.UserLocalR2dbcRepository;
@@ -33,6 +34,8 @@ public class KernelEventConsumer {
     private final VehicleLocalR2dbcRepository vehicleRepository;
     private final DriverR2dbcRepository driverRepository;
     private final UserLocalR2dbcRepository userRepository;
+    /** Événements des applications clientes : statut du véhicule changé par le Kernel. */
+    private final IntegrationEventRecorder events;
 
     /** Highest major version of the Kernel events this consumer understands. */
     static final int MAX_SUPPORTED_VERSION = EventTypes.CORE_EVENTS_VERSION;
@@ -126,8 +129,11 @@ public class KernelEventConsumer {
             UUID resourceId = UUID.fromString(resourceIdStr);
             vehicleRepository.findByKernelResourceId(resourceId)
                     .flatMap(vehicle -> {
+                        String before = vehicle.getStatus();
                         vehicle.setStatus(newStatus);
-                        return vehicleRepository.save(vehicle);
+                        return vehicleRepository.save(vehicle)
+                                .flatMap(saved -> events.vehicleStatusChanged(saved.getId(), before, newStatus, "kernel")
+                                        .thenReturn(saved));
                     })
                     .doOnSuccess(v -> {
                         // Empty when nothing local matches the Kernel id: nothing was updated.

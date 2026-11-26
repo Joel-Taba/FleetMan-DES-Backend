@@ -1,5 +1,7 @@
 package com.yowyob.fleet.application.service;
 
+import com.yowyob.fleet.application.service.integration.IntegrationEventRecorder;
+import com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.StopChange;
 import com.yowyob.fleet.domain.exception.TripException;
 import com.yowyob.fleet.domain.model.TripStop;
 import com.yowyob.fleet.domain.model.TripStopRules;
@@ -51,6 +53,8 @@ public class TripStopService {
     private final AccessScopeService accessScope;
     private final DatabaseClient db;
     private final TripNotifier notifier;
+    /** Événements des applications clientes (arrêts, statut de la mission), publiés après validation. */
+    private final IntegrationEventRecorder events;
 
     // ── Plan ─────────────────────────────────────────────────────────────────
 
@@ -139,7 +143,8 @@ public class TripStopService {
                 }
                 Mono<Void> reopen = "ARRIVED".equals(trip.getStatus())
                         ? db.sql("UPDATE fleet.trips SET status = 'DEPARTED', arrived_at = NULL, updated_at = NOW() WHERE id = :id")
-                                .bind("id", tripId).fetch().rowsUpdated().then()
+                                .bind("id", tripId).fetch().rowsUpdated()
+                                .flatMap(n -> n > 0 ? events.missionStatusChanged(tripId, "ARRIVED", "DEPARTED", null) : Mono.<Void>empty())
                         : Mono.empty();
                 return stops.saveAll(shifted).then(stops.save(stop))
                         .then(details.saveAll(manifest).then())
@@ -330,7 +335,7 @@ public class TripStopService {
             stop.setArrivedAt(TripStopRules.boundedTime(declaredAt, departedAt(ctx.trip()), now()));
             stop.setUpdatedAt(LocalDateTime.now());
             stop.setNew(false);
-            return stops.save(stop).flatMap(saved -> {
+            return stops.save(stop).flatMap(saved -> stopEvent(saved, saved.getArrivedAt(), null).thenReturn(saved)).flatMap(saved -> {
                 // Seule une arrivée en retard (au-delà de la tolérance) remonte au gestionnaire.
                 Long delay = TripStopRules.delayMinutes(saved.getPlannedArrival(), saved.getArrivedAt());
                 Mono<Void> late = "LATE".equals(TripStopRules.punctuality(saved.getPlannedArrival(), saved.getArrivedAt()))
@@ -398,6 +403,7 @@ public class TripStopService {
                         .filter(l -> l.getDeliveredQuantity() != null && l.getDeliveredQuantity() < expectedQuantity(l))
                         .count();
                 return details.saveAll(ofStop).then(stops.save(stop))
+                        .flatMap(saved -> stopEvent(saved, saved.getCompletedAt(), null).thenReturn(saved))
                         .flatMap(saved -> (shortages > 0 ? notifier.stopShortage(ctx.trip(), saved, shortages, actorId) : Mono.<Void>empty())
                                 .then(closeTourIfDone(ctx.trip(), actorId))
                                 .thenReturn(toDomain(saved)));
@@ -441,7 +447,9 @@ public class TripStopService {
                     s.setNew(false);
                     return stops.save(s);
                 })
-                .then();
+                .map(saved -> stopChange(saved, saved.getCompletedAt(), null))
+                .collectList()
+                .flatMap(events::record);
     }
 
     /** Retour enregistré : les arrêts non servis sont marqués passés. */
@@ -456,7 +464,9 @@ public class TripStopService {
                     s.setNew(false);
                     return stops.save(s);
                 })
-                .then();
+                .map(saved -> stopChange(saved, saved.getCompletedAt(), saved.getFailureNotes()))
+                .collectList()
+                .flatMap(events::record);
     }
 
     /** Arrêt qui reçoit une ligne ajoutée en route : celui demandé, sinon le prochain ouvert, sinon le dernier. */
@@ -527,6 +537,8 @@ public class TripStopService {
                     stop.setNew(false);
                     return stops.save(stop);
                 }))
+                .flatMap(saved -> stopEvent(saved, saved.getCompletedAt(), "FAILED".equals(status) ? reason : notes)
+                        .thenReturn(saved))
                 .flatMap(saved -> notify.apply(saved)
                         .then(closeTourIfDone(ctx.trip(), actorId))
                         .thenReturn(toDomain(saved)));
@@ -551,8 +563,20 @@ public class TripStopService {
                     .bind("at", at).bind("location", last.getLocation()).bind("id", trip.getId())
                     .fetch().rowsUpdated()
                     // Une seule notification : seulement quand c'est cette action qui clôt la tournée.
-                    .flatMap(updated -> updated > 0 ? notifier.tourDone(trip, served, all.size(), actorId) : Mono.<Void>empty());
+                    .flatMap(updated -> updated > 0
+                            ? events.missionStatusChanged(trip.getId(), "DEPARTED", "ARRIVED", null)
+                                    .then(notifier.tourDone(trip, served, all.size(), actorId))
+                            : Mono.<Void>empty());
         });
+    }
+
+    private Mono<Void> stopEvent(TripStopEntity stop, LocalDateTime at, String failureReason) {
+        return events.record(List.of(stopChange(stop, at, failureReason)));
+    }
+
+    private static StopChange stopChange(TripStopEntity stop, LocalDateTime at, String failureReason) {
+        return new StopChange(stop.getTripId(), stop.getId(), stop.getSequence(),
+                stop.getStatus(), at, failureReason);
     }
 
     /** Le trajet, si l'acteur en est le chauffeur ou gère sa flotte ({@code managerOnly} : gestionnaire seul). */

@@ -66,6 +66,8 @@ public class VehicleService implements ManageVehicleUseCase {
     private final com.yowyob.fleet.infrastructure.adapters.outbound.persistence.repository.VehicleLocalR2dbcRepository vehicleRepository;
     private final com.yowyob.fleet.infrastructure.adapters.outbound.persistence.repository.DriverR2dbcRepository driverRepository;
     private final org.springframework.r2dbc.core.DatabaseClient db;
+    /** Événements des applications clientes (statut du véhicule), publiés après validation. */
+    private final com.yowyob.fleet.application.service.integration.IntegrationEventRecorder events;
 
     // ========================================================================
     // --- 09a. GESTION DU PARC (FLEET MANAGER) ---
@@ -482,6 +484,9 @@ public class VehicleService implements ManageVehicleUseCase {
                             ? localPersistencePort.updateLifecycle(id, requestedStatus,
                                     VehicleLifecycle.AVAILABLE.equals(requestedStatus) ? null : statusReason,
                                     null, null, null, null)
+                                    .flatMap(v -> events.vehicleStatusChanged(id, local.status(), requestedStatus,
+                                            VehicleLifecycle.AVAILABLE.equals(requestedStatus) ? null : statusReason)
+                                            .thenReturn(v))
                             : Mono.empty();
 
                     // La base locale fait foi ; la ressource Kernel (nom, série) est mise à jour au mieux.
@@ -557,7 +562,9 @@ public class VehicleService implements ManageVehicleUseCase {
                                     .flatMap(d -> unlinkRegularDriver(id, d.getUserId())).then();
                     return guard.then(unlink)
                             .then(localPersistencePort.updateLifecycle(id, VehicleLifecycle.RETIRED, null,
-                                    date, type, reason, "SOLD".equals(type) ? req.salePrice() : null));
+                                    date, type, reason, "SOLD".equals(type) ? req.salePrice() : null))
+                            .flatMap(v -> events.vehicleStatusChanged(id, local.status(), VehicleLifecycle.RETIRED,
+                                    reason != null ? type + " : " + reason : type).thenReturn(v));
                 })
                 .doOnSuccess(v -> log.info("🚗 Véhicule {} retiré du parc ({})", id, type));
     }

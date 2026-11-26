@@ -1,5 +1,6 @@
 package com.yowyob.fleet.application.service;
 
+import com.yowyob.fleet.application.service.integration.IntegrationEventRecorder;
 import com.yowyob.fleet.domain.exception.TripException;
 import com.yowyob.fleet.domain.model.Trip;
 import com.yowyob.fleet.domain.model.TripDetail;
@@ -52,6 +53,8 @@ public class TripService implements ManageTripUseCase {
     private final FuelRechargeR2dbcRepository fuelRechargeRepository;
     private final TripStopService stopService;
     private final TripNotifier notifier;
+    /** Événements des applications clientes (missions, véhicules), publiés après validation. */
+    private final IntegrationEventRecorder events;
 
     // ── Création d'un trajet (Manager) ────────────────────────────────────────
 
@@ -242,6 +245,7 @@ public class TripService implements ManageTripUseCase {
                             .then(availability.assertTripSlotFree(
                                 trip.getVehicleId(), trip.getDriverId(), now, actualEnd, tripId))
                             .then(Mono.defer(() -> {
+                                String vehicleBefore = vehicle.getStatus();
                                 trip.setStatus("DEPARTED");
                                 trip.setDepartureKmIndex(kmIndex);
                                 trip.setDepartureFuelIndex(fuelIndex);
@@ -264,6 +268,11 @@ public class TripService implements ManageTripUseCase {
                                     .flatMap(saved -> startShift(saved.getAssignmentId()).thenReturn(saved))
                                     // Le chauffeur est prévenu : la tournée devient son trajet actif.
                                     .flatMap(saved -> notifier.departed(saved, managerId).thenReturn(saved))
+                                    .flatMap(saved -> events.record(List.of(
+                                            new IntegrationEventRecorder.MissionChange(saved.getId(), "SCHEDULED", "DEPARTED", null, null),
+                                            new IntegrationEventRecorder.VehicleChange(saved.getVehicleId(), vehicleBefore, "ON_TRIP",
+                                                missionReason(saved))))
+                                        .thenReturn(saved))
                                     .flatMap(saved -> loadTripWithDetails(saved.getId()));
                             }));
                         });
@@ -329,6 +338,7 @@ public class TripService implements ManageTripUseCase {
                 return deliveries
                     .then(Mono.defer(() -> stopService.completeRemaining(tripId, trip.getArrivedAt(), cmd.notes())))
                     .then(Mono.defer(() -> tripRepository.save(trip)))
+                    .flatMap(saved -> events.missionStatusChanged(saved.getId(), "DEPARTED", "ARRIVED", null).thenReturn(saved))
                     .flatMap(saved -> loadTripWithDetails(saved.getId()))
                     .flatMap(loaded -> {
                         long served = loaded.getStops().stream().filter(st -> "COMPLETED".equals(st.status())).count();
@@ -423,6 +433,7 @@ public class TripService implements ManageTripUseCase {
                             );
                     }
 
+                    String statusBefore = trip.getStatus();
                     trip.setStatus("COMPLETED");
                     trip.setEndDate(cmd.returnDate());
                     trip.setEndTime(cmd.returnTime());
@@ -487,6 +498,8 @@ public class TripService implements ManageTripUseCase {
                         : Mono.empty();
                     return Mono.when(vehicleFree, odometer, detailsUpdate, unlinkPair, stopService.closeRemaining(trip.getId()))
                         .then(tripRepository.save(tripToSave))
+                        .flatMap(saved -> events.missionStatusChanged(saved.getId(), statusBefore, "COMPLETED", null)
+                            .thenReturn(saved))
                         .flatMap(saved -> notifier.completed(saved, actorId).thenReturn(saved))
                         .flatMap(saved -> loadTripWithDetails(saved.getId()));
                 });
@@ -581,6 +594,7 @@ public class TripService implements ManageTripUseCase {
                 // Seul un trajet parti (aller OU retour) mobilise physiquement le véhicule.
                 boolean wasInProgress = isInProgress(trip.getStatus());
                 boolean wasLinked = trip.isDriverVehicleLinked();
+                String statusBefore = trip.getStatus();
                 trip.setStatus("CANCELLED");
                 trip.setCancelReason(reason);
                 trip.setCancelledAt(Instant.now());
@@ -598,6 +612,8 @@ public class TripService implements ManageTripUseCase {
                 return freeVehicle
                     .then(unlinkPair)
                     .then(tripRepository.save(trip))
+                    .flatMap(saved -> events.missionStatusChanged(saved.getId(), statusBefore, "CANCELLED", reason)
+                        .thenReturn(saved))
                     .flatMap(saved -> notifier.cancelled(saved, managerId, reason).thenReturn(saved))
                     .flatMap(saved -> loadTripWithDetails(saved.getId()));
             });
@@ -810,9 +826,10 @@ public class TripService implements ManageTripUseCase {
             .then(inProgress
                 ? switchInProgressResources(trip, nextVehicleId, nextDriverId)
                 : Mono.<Void>empty())
-            .then(Mono.fromCallable(() -> {
+            .then(Mono.defer(() -> {
                 // Véhicule de remplacement affecté à un trajet interrompu : la mission reprend.
-                if (inProgress && vehicleChanged && trip.isInterrupted()) {
+                boolean resumed = inProgress && vehicleChanged && trip.isInterrupted();
+                if (resumed) {
                     trip.setResumedAt(LocalDateTime.now());
                 }
                 trip.setVehicleId(nextVehicleId);
@@ -821,7 +838,9 @@ public class TripService implements ManageTripUseCase {
                 trip.setStartTime(nextStartTime);
                 trip.setScheduledReturnDatetime(returnAt);
                 trip.setNew(false);
-                return trip;
+                return resumed
+                    ? events.missionResumed(trip.getId(), trip.getStatus(), trip.getInterruptionIncidentId()).thenReturn(trip)
+                    : Mono.just(trip);
             }));
     }
 
@@ -835,9 +854,12 @@ public class TripService implements ManageTripUseCase {
             ? releaseVehicle(trip.getVehicleId(), trip.getId())
                 .then(vehicleRepository.findById(nextVehicleId)
                     .flatMap(v -> {
+                        String before = v.getStatus();
                         v.setStatus("ON_TRIP");
                         v.setNew(false);
-                        return vehicleRepository.save(v);
+                        return vehicleRepository.save(v)
+                            .flatMap(saved -> events.vehicleStatusChanged(saved.getId(), before, "ON_TRIP",
+                                missionReason(trip)).thenReturn(saved));
                     })
                     .then())
             : Mono.empty();
@@ -1112,9 +1134,16 @@ public class TripService implements ManageTripUseCase {
             .flatMap(v -> {
                 v.setStatus("AVAILABLE");
                 v.setNew(false);
-                return vehicleRepository.save(v);
+                return vehicleRepository.save(v)
+                    .flatMap(saved -> events.vehicleStatusChanged(saved.getId(), "ON_TRIP", "AVAILABLE",
+                        "mission:" + closingTripId).thenReturn(saved));
             })
             .then();
+    }
+
+    /** Motif d'un changement de statut de véhicule dû à une mission : « mission:<missionId> ». */
+    private static String missionReason(TripEntity trip) {
+        return "mission:" + trip.getId();
     }
 
     /**

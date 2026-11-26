@@ -1,6 +1,8 @@
 package com.yowyob.fleet.infrastructure.adapters.inbound.messaging;
 
 import com.yowyob.fleet.application.service.TripNotifier;
+import com.yowyob.fleet.application.service.integration.IntegrationEventRecorder;
+import com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.MissionChange;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -11,6 +13,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
@@ -32,6 +35,8 @@ public class PlanningAutomationJob {
 
     private final DatabaseClient db;
     private final TripNotifier tripNotifier;
+    /** Événements des applications clientes : missions passées MISSED (publiées en un lot). */
+    private final IntegrationEventRecorder events;
 
     @EventListener(ApplicationReadyEvent.class)
     public void onStartup() {
@@ -60,13 +65,21 @@ public class PlanningAutomationJob {
                     cancel_reason = 'Non parti ' || :hours || ' h après l''heure de départ prévue'
                 WHERE t.status = 'SCHEDULED' AND t.deleted_at IS NULL
                   AND (t.start_date + COALESCE(t.start_time, TIME '00:00')) < :limit
-                RETURNING t.id, t.trip_code, t.fleet_id, t.driver_id
+                RETURNING t.id, t.trip_code, t.fleet_id, t.driver_id, t.cancel_reason
                 """)
                 .bind("hours", MISSED_AFTER_HOURS)
                 .bind("limit", now.minusHours(MISSED_AFTER_HOURS))
                 .map((row, meta) -> new MissedTrip(row.get("id", UUID.class), row.get("trip_code", String.class),
-                        row.get("fleet_id", UUID.class), row.get("driver_id", UUID.class)))
+                        row.get("fleet_id", UUID.class), row.get("driver_id", UUID.class),
+                        row.get("cancel_reason", String.class)))
                 .all()
+                .collectList()
+                // Les missions manquées partent en un seul lot d'événements, publié même si une notification échoue.
+                .flatMap(missed -> events.record(missed.stream()
+                                .map(m -> new MissionChange(m.id(), "SCHEDULED", "MISSED", null, m.reason()))
+                                .toList())
+                        .thenReturn(missed))
+                .flatMapMany(Flux::fromIterable)
                 .concatMap(m -> tripNotifier.missed(m.id(), m.code(), m.fleetId(), m.driverId(), MISSED_AFTER_HOURS)
                         .thenReturn(m))
                 .count()
@@ -76,7 +89,7 @@ public class PlanningAutomationJob {
                 .then();
     }
 
-    record MissedTrip(UUID id, String code, UUID fleetId, UUID driverId) {}
+    record MissedTrip(UUID id, String code, UUID fleetId, UUID driverId, String reason) {}
 
     Mono<Void> closeEndedShifts(LocalDateTime now) {
         String ended = """

@@ -161,13 +161,15 @@ public class ReassignmentSuggestionService {
     // ── Gestionnaire ─────────────────────────────────────────────────────────
 
     public Flux<ManagerView> list(UUID userId, String status, UUID missionId) {
-        String wanted = status(status);
-        return store.expireDue(null, now())
+        return Flux.defer(() -> {
+            String wanted = status(status);
+            return store.expireDue(null, now())
                 .thenMany(Flux.defer(() -> store.fleets(wanted, missionId)))
                 .filterWhen(fleet -> canReview(userId, fleet))
                 .collectList()
                 .flatMapMany(fleets -> store.list(fleets, wanted, missionId, LIST_LIMIT))
                 .map(ReassignmentSuggestionService::managerView);
+        });
     }
 
     public Mono<ManagerView> get(UUID userId, UUID id) {
@@ -189,7 +191,7 @@ public class ReassignmentSuggestionService {
             return store.mission(s.tripId())
                     .switchIfEmpty(Mono.error(SuggestionErrors.notFound()))
                     .flatMap(m -> reassign(userId, m, s))
-                    .then(store.decide(id, Status.APPLIED.name(), userId, now, null))
+                    .then(Mono.defer(() -> store.decide(id, Status.APPLIED.name(), userId, now, null)))
                     .then();
         });
     }

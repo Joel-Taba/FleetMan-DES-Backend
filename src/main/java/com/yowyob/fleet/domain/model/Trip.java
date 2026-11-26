@@ -9,7 +9,7 @@ import java.util.UUID;
 /**
  * Entité de domaine : Trajet (aller-retour complet).
  * Piloté exclusivement par le Fleet Manager.
- * Cycle de vie : SCHEDULED → DEPARTED → ARRIVED → COMPLETED | CANCELLED | MISSED
+ * Cycle de vie : SCHEDULED → DEPARTED → ARRIVED → (RETURN_DECLARED) → COMPLETED | CANCELLED | MISSED
  */
 public class Trip {
 
@@ -18,6 +18,8 @@ public class Trip {
         SCHEDULED,
         DEPARTED,
         ARRIVED,
+        /** Retour déclaré par le chauffeur, à valider par le gestionnaire (ressources libérées). */
+        RETURN_DECLARED,
         COMPLETED,
         CANCELLED,
         MISSED,

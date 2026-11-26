@@ -303,4 +303,9 @@ public interface TripR2dbcRepository
             )
             """)
     Mono<java.math.BigDecimal> sumDistanceByOrganizationAdminId(UUID adminId);
+
+    /** Dernier retour déclaré par le chauffeur, en attente de validation (clôture en deux temps, migration 081). */
+    @Query("SELECT t.* FROM fleet.trips t WHERE t.driver_id = :driverId AND t.deleted_at IS NULL "
+            + "AND t.status = 'RETURN_DECLARED' ORDER BY t.end_date DESC NULLS LAST, t.end_time DESC NULLS LAST LIMIT 1")
+    Mono<TripEntity> findReturnDeclaredTripForDriver(UUID driverId);
 }

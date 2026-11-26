@@ -280,3 +280,7 @@ databaseChangeLog:
       file: db/changelog/changes/078-integration-external-references.sql
   - include:
       file: db/changelog/changes/079-integration-reassignment-suggestions.sql
+  # 81. Clôture du trajet en deux temps : retour déclaré par le chauffeur (RETURN_DECLARED),
+  #     validé, corrigé ou renvoyé en correction par le gestionnaire.
+  - include:
+      file: db/changelog/changes/081-trip-return-declaration.sql

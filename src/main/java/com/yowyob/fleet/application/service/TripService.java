@@ -55,6 +55,9 @@ public class TripService implements ManageTripUseCase {
     private final TripNotifier notifier;
     /** Événements des applications clientes (missions, véhicules), publiés après validation. */
     private final IntegrationEventRecorder events;
+    /** Clôture en deux temps : un retour enregistré ici sur un retour déclaré clôt la déclaration (absent en test). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TripClosureService closure;
 
     // ── Création d'un trajet (Manager) ────────────────────────────────────────
 
@@ -374,7 +377,8 @@ public class TripService implements ManageTripUseCase {
                 }
                 // Cycle SCHEDULED → DEPARTED → (ARRIVED) → COMPLETED : sans départ
                 // enregistré, ni l'heure de départ réelle ni le créneau ne sont connus.
-                if (!isInProgress(trip.getStatus())) {
+                // Retour déclaré par le chauffeur : le gestionnaire valide avec ses propres valeurs.
+                if (!isInProgress(trip.getStatus()) && !"RETURN_DECLARED".equals(trip.getStatus())) {
                     return Mono.error(TripException.notDeparted());
                 }
                 if (
@@ -498,6 +502,9 @@ public class TripService implements ManageTripUseCase {
                         : Mono.empty();
                     return Mono.when(vehicleFree, odometer, detailsUpdate, unlinkPair, stopService.closeRemaining(trip.getId()))
                         .then(tripRepository.save(tripToSave))
+                        .flatMap(saved -> ("RETURN_DECLARED".equals(statusBefore) && closure != null
+                                ? closure.closedByManagerReturn(saved.getId(), actorId) : Mono.<Void>empty())
+                            .thenReturn(saved))
                         .flatMap(saved -> events.missionStatusChanged(saved.getId(), statusBefore, "COMPLETED", null)
                             .thenReturn(saved))
                         .flatMap(saved -> notifier.completed(saved, actorId).thenReturn(saved))
@@ -586,7 +593,9 @@ public class TripService implements ManageTripUseCase {
                 if (
                     "COMPLETED".equals(trip.getStatus()) ||
                     "CANCELLED".equals(trip.getStatus()) ||
-                    "MISSED".equals(trip.getStatus())
+                    "MISSED".equals(trip.getStatus()) ||
+                    // Retour déclaré : le trajet a eu lieu, il se valide (ou se corrige), il ne s'annule plus.
+                    "RETURN_DECLARED".equals(trip.getStatus())
                 ) {
                     return Mono.error(TripException.actionOnCompletedTrip());
                 }
@@ -673,7 +682,7 @@ public class TripService implements ManageTripUseCase {
             .findAllByFleetManagerId(managerId)
             // « Départ enregistré, retour en attente » (contrat de /trips/open) : seuls ces
             // trajets peuvent recevoir un retour ; la version hors ligne filtrait déjà ainsi.
-            .filter(t -> isInProgress(t.getStatus()))
+            .filter(t -> isInProgress(t.getStatus()) || "RETURN_DECLARED".equals(t.getStatus()))
             .transform(this::loadTripsWithDetails);
     }
 
@@ -1040,7 +1049,9 @@ public class TripService implements ManageTripUseCase {
         return accessScope.resolveLocalUserId(driverId)
             .defaultIfEmpty(driverId)
             // Parti (DEPARTED) ou arrivé à destination (ARRIVED) : les deux sont « en cours ».
-            .flatMap(tripRepository::findInProgressTripForDriver)
+            // Sinon son dernier retour déclaré, tant qu'il attend la validation du gestionnaire.
+            .flatMap(id -> tripRepository.findInProgressTripForDriver(id)
+                .switchIfEmpty(Mono.defer(() -> tripRepository.findReturnDeclaredTripForDriver(id))))
             .flatMap(e -> loadTripWithDetails(e.getId()))
             .flatMap(this::withVehiclePlate);
     }

@@ -66,7 +66,8 @@ class TripServiceConflictTest {
         tripService = new TripService(
                 tripRepository, detailRepository, submissionRepository, vehicleRepository,
                 driverPersistence, operationalRepo, distanceCalculator,
-                geofenceApi, db, accessScope, availability, fuelRechargeRepository, stopService, notifier
+                geofenceApi, db, accessScope, availability, fuelRechargeRepository, stopService, notifier,
+                com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.disabled()
         );
         vehicleId = UUID.randomUUID();
         driverId = UUID.randomUUID();

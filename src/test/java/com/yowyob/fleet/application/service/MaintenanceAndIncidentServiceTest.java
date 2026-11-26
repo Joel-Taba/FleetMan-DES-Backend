@@ -91,7 +91,8 @@ class MaintenanceAndIncidentServiceTest {
         ManageExpenseUseCase expenses = Reactive.mock(ManageExpenseUseCase.class);
         OperationalParameterR2dbcRepository operationalRepo = Reactive.mock(OperationalParameterR2dbcRepository.class);
         OperationNotifier notifications = Reactive.mock(OperationNotifier.class);
-        OperationLookup lookup = new OperationLookup(db.client, accessScope);
+        final com.yowyob.fleet.application.service.integration.IntegrationEventRecorder events = org.mockito.Mockito.mock(com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.class, inv -> reactor.core.publisher.Mono.empty());
+        OperationLookup lookup = new OperationLookup(db.client, accessScope, events);
         MaintenanceService service;
         final Map<UUID, Maintenance> store = new HashMap<>();
         final MaintenanceParameterEntity params = new MaintenanceParameterEntity();

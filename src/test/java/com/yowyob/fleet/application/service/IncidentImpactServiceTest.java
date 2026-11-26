@@ -35,6 +35,10 @@ import static org.mockito.Mockito.when;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class IncidentImpactServiceTest {
 
+    /** Événements des applications clientes : simulés (réponse vide), vérifiés par les tests dédiés. */
+    private final com.yowyob.fleet.application.service.integration.IntegrationEventRecorder events = org.mockito.Mockito.mock(com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.class, inv -> reactor.core.publisher.Mono.empty());
+
+
     @Mock VehicleLocalR2dbcRepository vehicleRepository;
     @Mock TripR2dbcRepository tripRepository;
     @Mock IncidentPersistencePort incidentPersistence;
@@ -47,7 +51,7 @@ class IncidentImpactServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new IncidentImpactService(vehicleRepository, tripRepository, incidentPersistence, assignmentPort, notifier);
+        service = new IncidentImpactService(vehicleRepository, tripRepository, incidentPersistence, assignmentPort, notifier, events);
         when(notifier.tripInterrupted(any(), any(), any(), any(), any())).thenReturn(Mono.empty());
         when(notifier.tripResumed(any(), any(), any(), any(), any(), any())).thenReturn(Mono.empty());
         vehicleId = UUID.randomUUID();

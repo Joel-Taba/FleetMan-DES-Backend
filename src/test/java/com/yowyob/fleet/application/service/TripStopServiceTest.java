@@ -34,6 +34,10 @@ import static org.mockito.Mockito.*;
 /** Multi-stop tours: plan editing before departure and stop execution on the road. */
 class TripStopServiceTest {
 
+    /** Événements des applications clientes : simulés (réponse vide), vérifiés par les tests dédiés. */
+    private final com.yowyob.fleet.application.service.integration.IntegrationEventRecorder events = org.mockito.Mockito.mock(com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.class, inv -> reactor.core.publisher.Mono.empty());
+
+
     TripStopR2dbcRepository stopRepo = Reactive.mock(TripStopR2dbcRepository.class);
     TripDetailR2dbcRepository detailRepo = Reactive.mock(TripDetailR2dbcRepository.class);
     TripR2dbcRepository tripRepo = Reactive.mock(TripR2dbcRepository.class);
@@ -51,7 +55,7 @@ class TripStopServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new TripStopService(stopRepo, detailRepo, tripRepo, accessScope, db.client, notifier);
+        service = new TripStopService(stopRepo, detailRepo, tripRepo, accessScope, db.client, notifier, events);
         trip.setId(UUID.randomUUID());
         trip.setDriverId(driver);
         trip.setFleetId(fleet);

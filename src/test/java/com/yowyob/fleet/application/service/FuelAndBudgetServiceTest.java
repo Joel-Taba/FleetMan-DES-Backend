@@ -76,7 +76,7 @@ class FuelAndBudgetServiceTest {
         @BeforeEach
         void setUp() {
             service = new FuelRechargeService(persistence, vehicles, drivers, operationalRepo, expenses,
-                    new OperationLookup(db.client, accessScope), notifications);
+                    new OperationLookup(db.client, accessScope, com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.disabled()), notifications);
             vehicle(80.0);
             when(drivers.findById(driverId)).thenReturn(Mono.just(new Driver(driverId, fleet, "L", "ACTIVE", null, null, null)));
             when(persistence.save(any())).thenAnswer(inv -> {

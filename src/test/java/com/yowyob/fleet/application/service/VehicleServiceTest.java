@@ -39,6 +39,10 @@ import static org.mockito.Mockito.*;
 
 class VehicleServiceTest {
 
+    /** Événements des applications clientes : simulés (réponse vide), vérifiés par les tests dédiés. */
+    private final com.yowyob.fleet.application.service.integration.IntegrationEventRecorder events = org.mockito.Mockito.mock(com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.class, inv -> reactor.core.publisher.Mono.empty());
+
+
     VehiclePersistencePort local = Reactive.mock(VehiclePersistencePort.class);
     ExternalVehiclePort external = Reactive.mock(ExternalVehiclePort.class);
     ExternalGeofencePort geofencePort = Reactive.mock(ExternalGeofencePort.class);
@@ -75,7 +79,7 @@ class VehicleServiceTest {
         service = new VehicleService(local, external, geofencePort, geofencePersistence, fleetRepository, typeRepo,
                 incidents, mfrRepo, brandRepo, modelRepo, sizeRepo, usageRepo, fuelRepo, transRepo, colorRepo,
                 operationalRepo, galleryRepo, planLimitGuard, accessScope, availability, tripRepository,
-                vehicleRepository, driverRepository, db.client);
+                vehicleRepository, driverRepository, db.client, events);
         when(local.saveLocalData(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(tripRepository.existsInProgressTripForVehicle(any(), any())).thenReturn(Mono.just(false));
         when(availability.vehicleHasOpenCommitments(any())).thenReturn(Mono.just(false));

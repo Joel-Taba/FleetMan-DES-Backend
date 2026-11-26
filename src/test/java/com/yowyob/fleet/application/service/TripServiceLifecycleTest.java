@@ -37,6 +37,10 @@ import static org.mockito.Mockito.*;
 /** Trip life cycle: planning, departure, arrival, return, changes, cancellation and mission complements. */
 class TripServiceLifecycleTest {
 
+    /** Événements des applications clientes : simulés (réponse vide), vérifiés par les tests dédiés. */
+    private final com.yowyob.fleet.application.service.integration.IntegrationEventRecorder events = org.mockito.Mockito.mock(com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.class, inv -> reactor.core.publisher.Mono.empty());
+
+
     TripR2dbcRepository tripRepository = Reactive.mock(TripR2dbcRepository.class);
     TripDetailR2dbcRepository detailRepository = Reactive.mock(TripDetailR2dbcRepository.class);
     TripMissionSubmissionR2dbcRepository submissionRepository = Reactive.mock(TripMissionSubmissionR2dbcRepository.class);
@@ -65,7 +69,7 @@ class TripServiceLifecycleTest {
     void setUp() {
         service = new TripService(tripRepository, detailRepository, submissionRepository, vehicleRepository,
                 driverPersistence, operationalRepo, distanceCalculator, geofenceApi, db.client, accessScope,
-                availability, fuelRepo, stopService, notifier);
+                availability, fuelRepo, stopService, notifier, events);
         when(tripRepository.findById(any(UUID.class))).thenAnswer(inv -> Mono.justOrEmpty(trips.get(inv.<UUID>getArgument(0))));
         when(tripRepository.save(any())).thenAnswer(inv -> {
             TripEntity t = inv.getArgument(0);

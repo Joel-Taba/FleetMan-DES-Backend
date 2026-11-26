@@ -39,6 +39,10 @@ import static org.mockito.Mockito.when;
 /** Scheduled jobs that work through SQL (DatabaseClient) and the Kernel business event consumer. */
 class DatabaseJobsAndKernelEventsTest {
 
+    /** Événements des applications clientes : simulés (réponse vide), vérifiés par les tests dédiés. */
+    private final com.yowyob.fleet.application.service.integration.IntegrationEventRecorder events = org.mockito.Mockito.mock(com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.class, inv -> reactor.core.publisher.Mono.empty());
+
+
     private final UUID fleet = UUID.randomUUID();
     private final UUID driver = UUID.randomUUID();
     private final LocalDateTime start = LocalDateTime.of(2026, 11, 10, 8, 0);
@@ -50,7 +54,7 @@ class DatabaseJobsAndKernelEventsTest {
         UUID trip = UUID.randomUUID();
         FakeDatabaseClient db = new FakeDatabaseClient()
                 .rows("SET status = 'MISSED'", List.of(row("id", trip, "trip_code", "TRJ-1", "fleet_id", fleet, "driver_id", driver)));
-        PlanningAutomationJob job = new PlanningAutomationJob(db.client(), notifier);
+        PlanningAutomationJob job = new PlanningAutomationJob(db.client(), notifier, events);
         job.onStartup();
 
         verify(notifier).missed(trip, "TRJ-1", fleet, driver, 2);
@@ -63,7 +67,7 @@ class DatabaseJobsAndKernelEventsTest {
     @Test
     void planningAutomation_errorsDoNotEscape() {
         FakeDatabaseClient db = new FakeDatabaseClient().error("SET status = 'MISSED'", new IllegalStateException("db down"));
-        new PlanningAutomationJob(db.client(), mock(TripNotifier.class)).run();
+        new PlanningAutomationJob(db.client(), mock(TripNotifier.class), com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.disabled()).run();
         assertTrue(db.find("MISSED").sql().contains("fleet.trips")); // later statements are built eagerly but never run
     }
 
@@ -144,7 +148,7 @@ class DatabaseJobsAndKernelEventsTest {
     private final VehicleLocalR2dbcRepository vehicles = mock(VehicleLocalR2dbcRepository.class);
     private final DriverR2dbcRepository drivers = mock(DriverR2dbcRepository.class);
     private final UserLocalR2dbcRepository users = mock(UserLocalR2dbcRepository.class);
-    private final KernelEventConsumer consumer = new KernelEventConsumer(fleets, vehicles, drivers, users);
+    private final KernelEventConsumer consumer = new KernelEventConsumer(fleets, vehicles, drivers, users, com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.disabled());
 
     @Test
     void organizationSuspended_deactivatesTheFleetManager() {

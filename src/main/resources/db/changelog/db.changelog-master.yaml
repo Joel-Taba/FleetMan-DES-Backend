@@ -280,3 +280,6 @@ databaseChangeLog:
       file: db/changelog/changes/078-integration-external-references.sql
   - include:
       file: db/changelog/changes/079-integration-reassignment-suggestions.sql
+  # 84. Équipage du trajet : second chauffeur et assistants (chauffeurs de la flotte ou externes).
+  - include:
+      file: db/changelog/changes/084-trip-crew.sql

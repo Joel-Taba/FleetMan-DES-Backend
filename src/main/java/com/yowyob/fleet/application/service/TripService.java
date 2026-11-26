@@ -55,6 +55,17 @@ public class TripService implements ManageTripUseCase {
     private final TripNotifier notifier;
     /** Événements des applications clientes (missions, véhicules), publiés après validation. */
     private final IntegrationEventRecorder events;
+    /** Équipage du trajet (084) : contrôles et notifications des équipiers ; absent des tests unitaires. */
+    private TripCrewHooks crewHooks;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCrewHooks(TripCrewHooks crewHooks) {
+        this.crewHooks = crewHooks;
+    }
+
+    private Mono<Void> crew(java.util.function.Function<TripCrewHooks, Mono<Void>> call) {
+        return crewHooks == null ? Mono.empty() : Mono.defer(() -> call.apply(crewHooks));
+    }
 
     // ── Création d'un trajet (Manager) ────────────────────────────────────────
 
@@ -244,6 +255,7 @@ public class TripService implements ManageTripUseCase {
                                 : Mono.<Void>empty())
                             .then(availability.assertTripSlotFree(
                                 trip.getVehicleId(), trip.getDriverId(), now, actualEnd, tripId))
+                            .then(crew(h -> h.beforeDeparture(trip, managerId, now, actualEnd)))
                             .then(Mono.defer(() -> {
                                 String vehicleBefore = vehicle.getStatus();
                                 trip.setStatus("DEPARTED");
@@ -615,6 +627,7 @@ public class TripService implements ManageTripUseCase {
                     .flatMap(saved -> events.missionStatusChanged(saved.getId(), statusBefore, "CANCELLED", reason)
                         .thenReturn(saved))
                     .flatMap(saved -> notifier.cancelled(saved, managerId, reason).thenReturn(saved))
+                    .flatMap(saved -> crew(h -> h.cancelled(saved, managerId, reason)).thenReturn(saved))
                     .flatMap(saved -> loadTripWithDetails(saved.getId()));
             });
     }
@@ -643,7 +656,8 @@ public class TripService implements ManageTripUseCase {
                 String status = trip.getStatus();
                 if ("SCHEDULED".equals(status) || "CANCELLED".equals(status)) {
                     // Le chauffeur d'un trajet encore planifié apprend qu'il est retiré du planning.
-                    return notifier.deleted(trip, managerId).then(tripRepository.deleteById(tripId));
+                    return notifier.deleted(trip, managerId).then(crew(h -> h.deleted(trip, managerId)))
+                            .then(tripRepository.deleteById(tripId));
                 }
                 return Mono.error(new IllegalStateException(
                         "Seuls les trajets SCHEDULED ou CANCELLED peuvent être supprimés. Annulez-le d'abord."));
@@ -823,6 +837,7 @@ public class TripService implements ManageTripUseCase {
             .then(vehicleCheck)
             .then(availability.assertCrewQualified(nextDriverId, nextVehicleId, start, end))
             .then(availability.assertTripSlotFree(nextVehicleId, nextDriverId, start, end, trip.getId()))
+            .then(crew(h -> h.beforeChange(trip, actorId, nextVehicleId, nextDriverId, start, end)))
             .then(inProgress
                 ? switchInProgressResources(trip, nextVehicleId, nextDriverId)
                 : Mono.<Void>empty())
@@ -1104,7 +1119,7 @@ public class TripService implements ManageTripUseCase {
                 withVehicle.add(0, v);
                 return withVehicle;
             });
-        return all.flatMap(list -> notifier.updated(after, actorId, list));
+        return all.flatMap(list -> notifier.updated(after, actorId, list).then(crew(h -> h.updated(after, actorId, list))));
     }
 
     // ── Helpers privés ────────────────────────────────────────────────────────

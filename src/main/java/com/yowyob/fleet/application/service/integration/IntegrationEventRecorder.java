@@ -11,6 +11,8 @@ import org.springframework.transaction.reactive.TransactionSynchronization;
 import org.springframework.transaction.reactive.TransactionSynchronizationManager;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
+import reactor.util.concurrent.Queues;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -32,6 +34,10 @@ import java.util.UUID;
  * de la transaction en cours (rien n'est publié si elle est annulée). Sans transaction (tâche planifiée,
  * consommateur Kafka), il est publié aussitôt. La publication se fait en tâche de fond et au mieux :
  * l'action métier n'attend pas Kafka et n'échoue jamais à cause de lui.
+ *
+ * <p>Ordre garanti : les lots (un par transaction validée, ou par appel hors transaction) passent par une
+ * file unique et sont publiés l'un après l'autre, dans l'ordre de validation ; les événements d'un même
+ * objet (mission, véhicule) arrivent donc sur Kafka dans l'ordre où les changements ont eu lieu.
  *
  * <p>Les changements d'une même transaction sont publiés ensemble et dans l'ordre : leur contexte
  * (mission, flotte, entreprise, demande d'affectation, références externes, véhicule) est lu en un
@@ -75,12 +81,28 @@ public class IntegrationEventRecorder {
     private final IntegrationEventPort port;
     private final DatabaseClient db;
     private final MissionReferenceStore references;
+    /** File des lots à publier, traitée un lot à la fois (ordre des événements d'un même objet). */
+    private final Sinks.Many<List<Change>> queue;
+
+    /** Au-delà, les lots en attente (Kafka très lent ou absent) sont abandonnés et journalisés. */
+    static final int QUEUE_CAPACITY = 4096;
 
     @Autowired
     public IntegrationEventRecorder(IntegrationEventPort port, DatabaseClient db, MissionReferenceStore references) {
         this.port = port;
         this.db = db;
         this.references = references;
+        if (port == null) {
+            this.queue = null;
+        } else {
+            this.queue = Sinks.many().unicast().onBackpressureBuffer(Queues.<List<Change>>get(QUEUE_CAPACITY).get());
+            this.queue.asFlux()
+                    .concatMap(batch -> publish(batch).onErrorResume(e -> {
+                        log.warn("Événements d'intégration non publiés : {}", e.toString());
+                        return Mono.empty();
+                    }), 1)
+                    .subscribe();
+        }
     }
 
     /** Enregistreur inactif (tests, outils) : n'enregistre ni ne publie rien. */
@@ -186,9 +208,13 @@ public class IntegrationEventRecorder {
         }
     }
 
-    /** Publication en tâche de fond : l'appelant n'attend pas Kafka. */
-    void dispatch(List<Change> changes) {
-        publish(changes).subscribe(null, e -> log.warn("Événements d'intégration non publiés : {}", e.toString()));
+    /** Publication en tâche de fond, à la suite des lots précédents : l'appelant n'attend pas Kafka. */
+    synchronized void dispatch(List<Change> changes) {
+        Sinks.EmitResult result = queue.tryEmitNext(changes);
+        if (result.isFailure()) {
+            log.warn("File des événements d'intégration pleine ou fermée ({}), {} événement(s) abandonné(s)",
+                    result, changes.size());
+        }
     }
 
     // ── Publication ─────────────────────────────────────────────────────────

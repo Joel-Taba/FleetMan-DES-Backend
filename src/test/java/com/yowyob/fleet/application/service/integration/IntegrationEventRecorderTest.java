@@ -19,6 +19,7 @@ import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -127,6 +128,28 @@ class IntegrationEventRecorderTest {
         order.verify(port, timeout(1000)).missionStopUpdated(any());
         order.verify(port, timeout(1000)).missionStatusChanged(any());
         assertEquals(1, db.executed().stream().filter(e -> e.sql().contains("LEFT JOIN LATERAL")).count());
+    }
+
+    @Test
+    @DisplayName("Batches of successive actions are published one after the other, even when Kafka is slow")
+    void successiveBatches_keepTheirOrder() {
+        List<String> log = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        when(port.missionStatusChanged(any())).thenAnswer(inv -> {
+            IntegrationEventPort.MissionStatusChanged e = inv.getArgument(0);
+            // Le premier envoi est lent : le second ne doit partir qu'après lui.
+            Duration delay = "ARRIVED".equals(e.status()) ? Duration.ofMillis(150) : Duration.ZERO;
+            return Mono.delay(delay).doOnSubscribe(x -> log.add("start " + e.status()))
+                    .doOnNext(x -> log.add("end " + e.status())).then();
+        });
+
+        StepVerifier.create(recorder.missionStatusChanged(trip, "DEPARTED", "ARRIVED", null)).verifyComplete();
+        StepVerifier.create(recorder.missionStatusChanged(trip, "ARRIVED", "COMPLETED", null)).verifyComplete();
+
+        verify(port, timeout(2000).times(2)).missionStatusChanged(any());
+        for (int i = 0; i < 40 && log.size() < 4; i++) {
+            try { Thread.sleep(50); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        }
+        assertEquals(List.of("start ARRIVED", "end ARRIVED", "start COMPLETED", "end COMPLETED"), log);
     }
 
     @Test

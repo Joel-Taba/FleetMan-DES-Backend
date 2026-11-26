@@ -26,6 +26,9 @@ public class Expense {
         INCIDENT,       // Coût incident (généré depuis IncidentReport)
         FINE,           // Amende (saisie manuelle)
         TOLL,           // Péage (saisie manuelle)
+        PARKING,        // Stationnement (saisie manuelle, migration 082)
+        MEAL,           // Repas, frais de route (saisie manuelle, migration 082)
+        LODGING,        // Hébergement (saisie manuelle, migration 082)
         OTHER           // Autre frais divers (saisie manuelle)
     }
 
@@ -111,6 +114,9 @@ public class Expense {
     private String receiptUrl;
     private String receiptName;
     private String receiptMime;
+
+    /** Trajet pendant lequel le frais a été engagé (migration 082), null sinon. */
+    private UUID tripId;
 
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -290,6 +296,9 @@ public class Expense {
     public String getReceiptUrl()                       { return receiptUrl; }
     public String getReceiptName()                      { return receiptName; }
     public String getReceiptMime()                      { return receiptMime; }
+
+    public UUID getTripId()                             { return tripId; }
+    public void setTripId(UUID tripId)                  { this.tripId = tripId; }
 
     public void attachReceipt(String url, String name, String mime) {
         this.receiptUrl = url;

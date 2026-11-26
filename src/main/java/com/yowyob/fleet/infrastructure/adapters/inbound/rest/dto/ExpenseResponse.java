@@ -78,7 +78,10 @@ public record ExpenseResponse(
 
         String receiptName,
 
-        String receiptMime
+        String receiptMime,
+
+        @Schema(description = "Trajet pendant lequel le frais a été engagé (null si aucun)")
+        UUID tripId
 ) {
 
     /**
@@ -109,7 +112,8 @@ public record ExpenseResponse(
                 e.isOverBudget(),
                 e.getReceiptUrl(),
                 e.getReceiptName(),
-                e.getReceiptMime()
+                e.getReceiptMime(),
+                e.getTripId()
         );
     }
 }

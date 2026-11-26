@@ -280,3 +280,6 @@ databaseChangeLog:
       file: db/changelog/changes/078-integration-external-references.sql
   - include:
       file: db/changelog/changes/079-integration-reassignment-suggestions.sql
+  # 82. Frais rattachés au trajet (expenses.trip_id) et types PARKING, MEAL, LODGING.
+  - include:
+      file: db/changelog/changes/082-trip-expenses.sql

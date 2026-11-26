@@ -269,6 +269,29 @@ class ExpenseServiceTest {
                 vehicleId, driverId, null, null, null)).verifyComplete();
     }
 
+    @Test
+    @DisplayName("Trip link: manual command, refuel during a trip and incident case trip")
+    void tripLink() {
+        UUID trip = UUID.randomUUID();
+        StepVerifier.create(service.createManualExpense(new CreateManualExpenseCommand(Expense.ExpenseType.PARKING,
+                        new BigDecimal("500"), "Parking", null, vehicleId, null, manager, "/r", "r", "image/png", trip)))
+                .assertNext(e -> {
+                    assertEquals(trip, e.getTripId());
+                    assertEquals(Expense.ExpenseType.PARKING, e.getExpenseType());
+                })
+                .verifyComplete();
+        db.on("FROM fleet.fuel_recharges r", row("trip_id", trip));
+        UUID recharge = UUID.randomUUID();
+        StepVerifier.create(service.syncDeclaredAutoExpense(Expense.ExpenseType.FUEL, recharge, new BigDecimal("15000"), "Fuel",
+                vehicleId, driverId, null, null, null)).verifyComplete();
+        assertTrue(store.values().stream().anyMatch(e -> recharge.equals(e.getSourceId()) && trip.equals(e.getTripId())));
+        db.on("FROM fleet.incident_cases", row("trip_id", trip));
+        StepVerifier.create(service.createIncidentCost(new IncidentCostCommand(UUID.randomUUID(), vehicleId, null, "TOWING",
+                        new BigDecimal("5000"), null, "/r", "r", "image/png", manager)))
+                .assertNext(e -> assertEquals(trip, e.getTripId()))
+                .verifyComplete();
+    }
+
     // ── Reads and aggregates ───────────────────────────────────────────
 
     @Test

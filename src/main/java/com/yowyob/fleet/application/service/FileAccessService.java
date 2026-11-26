@@ -36,6 +36,8 @@ public class FileAccessService {
                         .flatMap(expenseId -> resourceAccess.assertExpenseAccess(actorId, expenseId).thenReturn(true))))
                 .switchIfEmpty(Mono.defer(() -> stopProofTrip(url)
                         .flatMap(trip -> superAdmin ? Mono.just(true) : assertTripCrewOrFleet(actorId, trip).thenReturn(true))))
+                .switchIfEmpty(Mono.defer(() -> checklistPhotoTrip(url)
+                        .flatMap(trip -> superAdmin ? Mono.just(true) : assertTripCrewOrFleet(actorId, trip).thenReturn(true))))
                 .switchIfEmpty(Mono.defer(() -> incidentOf(url)
                         .flatMap(incidentId -> resourceAccess.assertIncidentAccess(actorId, incidentId).thenReturn(true))))
                 .then();
@@ -59,6 +61,18 @@ public class FileAccessService {
     /** Preuve de livraison d'un arrêt : lisible par le chauffeur du trajet et les gestionnaires de sa flotte. */
     private Mono<ProofTrip> stopProofTrip(String url) {
         return db.sql("SELECT t.driver_id, t.fleet_id FROM fleet.trip_stops s JOIN fleet.trips t ON t.id = s.trip_id WHERE s.proof_url = :u LIMIT 1")
+                .bind("u", url)
+                .map(row -> new ProofTrip(row.get("driver_id", UUID.class), row.get("fleet_id", UUID.class)))
+                .one();
+    }
+
+    /** Photo d'un défaut de check-list avant départ : mêmes lecteurs qu'une preuve de livraison. */
+    private Mono<ProofTrip> checklistPhotoTrip(String url) {
+        return db.sql("""
+                        SELECT t.driver_id, t.fleet_id FROM fleet.trip_checklist_items i
+                        JOIN fleet.trip_checklists c ON c.id = i.checklist_id JOIN fleet.trips t ON t.id = c.trip_id
+                        WHERE i.photo_url = :u LIMIT 1
+                        """)
                 .bind("u", url)
                 .map(row -> new ProofTrip(row.get("driver_id", UUID.class), row.get("fleet_id", UUID.class)))
                 .one();

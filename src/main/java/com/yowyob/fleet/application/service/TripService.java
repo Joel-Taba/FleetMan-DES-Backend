@@ -55,6 +55,8 @@ public class TripService implements ManageTripUseCase {
     private final TripNotifier notifier;
     /** Événements des applications clientes (missions, véhicules), publiés après validation. */
     private final IntegrationEventRecorder events;
+    /** Check-list avant départ : garde du départ réel (agent F). */
+    private final TripChecklistService checklists;
 
     // ── Création d'un trajet (Manager) ────────────────────────────────────────
 
@@ -187,6 +189,8 @@ public class TripService implements ManageTripUseCase {
             .findById(tripId)
             .switchIfEmpty(Mono.error(TripException.notFound(tripId)))
             .flatMap(trip -> accessScope.assertTripFleetAccess(managerId, trip.getFleetId()).thenReturn(trip))
+            // Check-list avant départ : manquante, défaut grave en attente ou véhicule immobilisé = départ refusé.
+            .flatMap(trip -> "SCHEDULED".equals(trip.getStatus()) ? checklists.assertDepartureAllowed(trip).thenReturn(trip) : Mono.just(trip))
             .flatMap(trip -> {
                 if (!"SCHEDULED".equals(trip.getStatus())) {
                     return Mono.error(TripException.invalidStartState());

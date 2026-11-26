@@ -280,3 +280,6 @@ databaseChangeLog:
       file: db/changelog/changes/078-integration-external-references.sql
   - include:
       file: db/changelog/changes/079-integration-reassignment-suggestions.sql
+  # 83. Trajets répétés : séries (trips.series_id, trip_series) et modèles de trajet par flotte.
+  - include:
+      file: db/changelog/changes/083-trip-repeat.sql

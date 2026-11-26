@@ -297,9 +297,19 @@ paths:
         FleetMan and accepts or refuses it; FleetMan re-checks every rule at that moment (the slot may
         have been taken meanwhile). The decision is published as the event
         `fleet.assignment-request.decided` and can be read with `getAssignmentRequest`.
-        When `vehicleId` / `driverId` are omitted, the manager chooses them.
+        When `vehicleId` / `driverId` are omitted, the manager chooses them. A preferred vehicle or driver
+        must belong to the fleet (422 `INT_105` / `INT_106`) and be free on the slot (409 `TRP_013` /
+        `TRP_014`). The stops must fit the slot (422 `TRP_027`, 20 stops at most).
+
+        If a FleetMan rule refuses the mission at the moment the manager accepts (the slot was taken
+        meanwhile), the request is not refused: it stays `PENDING` and the manager chooses other resources.
+        A refusal by the manager carries `refusal.code` = `MANAGER_REFUSED`, or a code the manager chose.
+        Other errors: 409 `INT_101` (`externalRef` already used, the existing id is in `detail`), 400
+        `INT_102` (invalid field, named in `detail`), 422 `INT_103` (`from` in the past), 422 `INT_104`
+        (invalid `expiresAt`). The `Location` header is not repeated when a request is replayed with the
+        same `Idempotency-Key` (the body and status are).
       x-fleetman-implementation:
-        status: planned
+        status: available
         reuses: trip creation rules (CreateTrip) and availability checks
       security:
         - clientOAuth: [assignment.write]
@@ -334,7 +344,7 @@ paths:
       operationId: getAssignmentRequest
       summary: Get a request and FleetMan's decision
       x-fleetman-implementation:
-        status: planned
+        status: available
       security:
         - clientOAuth: [assignment.write]
       parameters:
@@ -354,9 +364,12 @@ paths:
       tags: [Assignment requests]
       operationId: cancelAssignmentRequest
       summary: Withdraw a request
-      description: Possible while the request is `PENDING`, or once `ACCEPTED` while the mission has not departed.
+      description: |
+        Possible while the request is `PENDING`, or once `ACCEPTED` while the mission has not departed (the
+        mission is then cancelled). Otherwise 409 `INT_107` (request already closed) or `INT_108` (mission
+        already departed).
       x-fleetman-implementation:
-        status: planned
+        status: available
         reuses: trip cancellation (POST /api/v1/trips/{id}/cancel) once accepted
       security:
         - clientOAuth: [assignment.write]
@@ -490,9 +503,12 @@ paths:
         Records the identifiers your system uses for this mission (an order, parcels, a tracked object, a
         ticket...), so that you can match FleetMan's missions and events with your own data. Replaces the
         references previously set by your application; references set by other applications are kept.
-        Allowed until the mission is completed.
+        Allowed until the mission is closed (`COMPLETED`, `CANCELLED` or `MISSED`: 409 `INT_303`). Leading
+        and trailing spaces are removed and exact duplicates kept once; an empty list removes your
+        references. Errors: 400 `INT_301` (invalid reference, the field is named), 400 `INT_302` (more than
+        200 references).
       x-fleetman-implementation:
-        status: planned
+        status: available
       security:
         - clientOAuth: [mission.reference]
       parameters:
@@ -634,8 +650,16 @@ paths:
         For an optimisation, planning or prediction system, e.g. when a delay risk is detected. FleetMan re-checks the suggestion
         against all its rules immediately and returns the result; a valid suggestion is shown to the
         fleet manager, who applies it or not. Nothing changes without that decision.
+
+        Rules checked: `MISSION_OPEN`, `SAME_FLEET`, `VEHICLE_DISPATCHABLE` (vehicle changed),
+        `DRIVER_ACTIVE` (driver changed), `VEHICLE_COMPLIANT`, `LICENCE_CATEGORY`, `VEHICLE_FREE`,
+        `DRIVER_FREE`, `DRIVER_PRESENT`, `DRIVER_FILE_COMPLIANT`. For a closed mission only `MISSION_OPEN`
+        is returned. One failed rule gives `REJECTED_BY_RULES`, otherwise `PENDING_DECISION`.
+        Default `expiresAt`: the start of the mission, or 2 hours if it has already departed.
+        Errors: 400 `INT_401`..`INT_405` (missing mission, no vehicle nor driver, reason, confidence,
+        `expiresAt` in the past), 422 `INT_406` (nothing would change).
       x-fleetman-implementation:
-        status: planned
+        status: available
         reuses: availability checks and trip reassignment (PATCH /api/v1/trips/{id}/vehicle, /driver)
       security:
         - clientOAuth: [suggestion.write]
@@ -653,8 +677,35 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ReassignmentSuggestion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/BusinessRule' }
+
+  /reassignment-suggestions/{suggestionId}:
+    get:
+      tags: [Suggestions]
+      operationId: getReassignmentSuggestion
+      summary: Follow a suggestion you submitted
+      description: Only the application that submitted the suggestion can read it (404 `INT_407` otherwise).
+      x-fleetman-implementation:
+        status: available
+      security:
+        - clientOAuth: [suggestion.write]
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: suggestionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The suggestion and the manager's decision.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReassignmentSuggestion' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
 components:
   securitySchemes:
@@ -1021,8 +1072,14 @@ components:
               delayMinutes: { type: [integer, 'null'] }
         references:
           type: array
+          description: |
+            References set by every application the mission's company authorised, in the order they were
+            set; a reference set identically by two applications appears once.
           items: { $ref: '#/components/schemas/ExternalReference' }
-        assignmentRequestId: { type: [string, 'null'], format: uuid }
+        assignmentRequestId:
+          type: [string, 'null']
+          format: uuid
+          description: The assignment request this mission comes from, if any.
 
     ExternalReference:
       type: object
@@ -1031,13 +1088,17 @@ components:
       properties:
         system:
           type: string
+          minLength: 1
+          maxLength: 80
           description: Name of your system, as registered with your client application.
           example: my-logistics-app
         type:
           type: string
+          minLength: 1
+          maxLength: 50
           description: What the id designates in your system.
           example: parcel
-        id: { type: string, example: PKG-88412 }
+        id: { type: string, minLength: 1, maxLength: 200, example: PKG-88412 }
 
     Position:
       type: object
@@ -1142,3 +1203,10 @@ components:
               rule: { type: string, example: SAME_FLEET }
               passed: { type: boolean }
               code: { type: [string, 'null'], example: DRV_026 }
+        suggestedVehicleId: { type: [string, 'null'], format: uuid }
+        suggestedDriverId: { type: [string, 'null'], format: uuid }
+        reason: { type: string }
+        confidence: { type: [number, 'null'] }
+        expiresAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: [string, 'null'], format: date-time }

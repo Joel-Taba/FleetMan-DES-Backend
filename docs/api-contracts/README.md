@@ -58,7 +58,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 | Rule | Why |
 |---|---|
 | Send an `Idempotency-Key` (a new UUID per action) on every `POST`/`PUT`, and reuse the same key when you retry | A retry after a timeout or a lost answer returns the stored answer instead of doing the action twice |
-| Send `X-Correlation-Id` with your own flow id | FleetMan echoes it in the answer (in the events the request triggers: planned) |
+| Send `X-Correlation-Id` with your own flow id | FleetMan echoes it in the answer, and in the events of a mission created from your assignment request |
 | Branch on the error `code`, never on the `detail` text | Codes are stable; texts are in French and may change |
 | Ignore unknown fields | FleetMan may add fields within version 1 |
 | On `429`, wait `Retry-After` seconds | Rate limit per client application, or the same key still being processed |
@@ -88,12 +88,12 @@ Errors use RFC 9457 Problem Details with a FleetMan `code`:
 
 | Status | Meaning | Examples of `code` |
 |---|---|---|
-| 400 | Invalid input (`fields` lists each invalid field) | `INT_006` slot, `INT_007` Idempotency-Key, `INT_011` field |
+| 400 | Invalid input (`detail` names the invalid field) | `INT_006` slot, `INT_007` Idempotency-Key, `INT_011`, `INT_102`, `INT_301`, `INT_302`, `INT_401`..`INT_405` |
 | 401 | Missing, invalid or expired token; client revoked | `INT_001` token, `INT_002` client revoked |
 | 403 | Scope missing or resource outside the authorised companies | `INT_003` scope, `INT_004` company |
-| 404 | Unknown | `INT_005` |
-| 409 | State does not allow it (slot taken, mission already departed) | `TRP_013` vehicle busy, `TRP_014` driver busy |
-| 422 | A FleetMan rule refuses it | `DRV_011` licence category, `DRV_026` other fleet |
+| 404 | Unknown | `INT_005`, `INT_407` |
+| 409 | State does not allow it (slot taken, mission already departed) | `TRP_013` vehicle busy, `TRP_014` driver busy, `INT_101` externalRef used, `INT_107` request closed, `INT_108` mission departed, `INT_303` mission closed |
+| 422 | A FleetMan rule refuses it | `DRV_011` licence category, `DRV_026` other fleet, `TRP_027` stops, `INT_103`..`INT_106`, `INT_406` |
 | 429 | Too many requests | |
 
 ## 4. Example: having a delivery carried out
@@ -136,9 +136,9 @@ Details and examples: [`fleetman-events.v1.asyncapi.yaml`](fleetman-events.v1.as
 | Item | Status |
 |---|---|
 | Token, fleets, vehicles, drivers, availability, missions (read), positions, incidents (read and report), KPIs | Available |
-| Assignment requests, mission references, reassignment suggestions | Planned |
+| Assignment requests, mission references, reassignment suggestions | Available |
 | Events `fleet.maintenance.created`, `fleet.incident.reported` | Published today |
-| Events on missions, assignment requests, vehicle status | Planned |
+| Events on missions, stops, assignment requests, vehicle status | Published (Kafka) |
 
 ## 8. Open points
 

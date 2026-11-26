@@ -129,7 +129,10 @@ components:
         tenantId:
           type: string
           format: uuid
-          description: Company the event belongs to (in FleetMan, the fleet manager account representing it).
+          description: |
+            Company the event belongs to. For mission, stop, assignment-request and vehicle events it is the
+            company id (the one of the Integration API); for maintenance and incident events it is still the
+            fleet manager account representing the company.
         correlationId: { type: string, description: Echo of `X-Correlation-Id` when the fact comes from an Integration API request. }
         payload: { type: object }
 
@@ -222,7 +225,12 @@ components:
       name: fleet.mission.status-changed
       title: Mission status changed (v1)
       summary: A mission moved to a new status (departed, arrived, completed, cancelled, missed, interrupted, resumed).
-      x-fleetman-implementation: { status: planned }
+      description: |
+        Keyed by `missionId`. An interruption or a resumption keeps the status (`previousStatus` equals
+        `status`) and sets `interrupted` to true or false, with the incident id in `reason`. `reason` also
+        explains a cancellation or a `MISSED` mission. `ARRIVED` can go back to `DEPARTED` when a stop is
+        added after the last delivery.
+      x-fleetman-implementation: { status: published }
       traits: [{ $ref: '#/components/messageTraits/envelopeHeaders' }]
       payload:
         allOf:
@@ -254,7 +262,8 @@ components:
       name: fleet.mission.stop-updated
       title: Mission stop updated (v1)
       summary: A stop was reached, completed (delivered / picked up) or failed.
-      x-fleetman-implementation: { status: planned }
+      description: Keyed by `missionId`, like the mission events, so a consumer sees them in order.
+      x-fleetman-implementation: { status: published }
       traits: [{ $ref: '#/components/messageTraits/envelopeHeaders' }]
       payload:
         allOf:
@@ -282,7 +291,7 @@ components:
       name: fleet.assignment-request.decided
       title: Assignment request decided (v1)
       summary: FleetMan accepted, refused or let expire an assignment request.
-      x-fleetman-implementation: { status: planned }
+      x-fleetman-implementation: { status: published }
       traits: [{ $ref: '#/components/messageTraits/envelopeHeaders' }]
       payload:
         allOf:
@@ -308,7 +317,11 @@ components:
       name: fleet.vehicle.status-changed
       title: Vehicle status changed (v1)
       summary: A vehicle became available, left on a mission, entered maintenance, was immobilised or retired.
-      x-fleetman-implementation: { status: planned }
+      description: |
+        Keyed by `vehicleId`. `reason` is `mission:<id>`, `incident:<id>`, `maintenance:<id>`, `kernel`, or the
+        text a manager entered. A serious incident moves the vehicle to `MAINTENANCE`; `IMMOBILIZED` is set by
+        a manager.
+      x-fleetman-implementation: { status: published }
       traits: [{ $ref: '#/components/messageTraits/envelopeHeaders' }]
       payload:
         allOf:

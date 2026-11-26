@@ -23,7 +23,8 @@ class KernelEventConsumerTest {
 
     private final VehicleLocalR2dbcRepository vehicles = mock(VehicleLocalR2dbcRepository.class);
     private final KernelEventConsumer consumer = new KernelEventConsumer(mock(FleetR2dbcRepository.class),
-            vehicles, mock(DriverR2dbcRepository.class), mock(UserLocalR2dbcRepository.class));
+            vehicles, mock(DriverR2dbcRepository.class), mock(UserLocalR2dbcRepository.class),
+            com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.disabled());
 
     private static ConsumerRecord<String, String> raw(String json) {
         return new ConsumerRecord<>("iwm.events.business", 0, 1L, -1L, TimestampType.CREATE_TIME, -1, -1,

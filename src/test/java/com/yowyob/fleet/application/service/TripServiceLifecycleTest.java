@@ -1,5 +1,7 @@
 package com.yowyob.fleet.application.service;
 
+import com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.MissionChange;
+import com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.VehicleChange;
 import com.yowyob.fleet.domain.exception.DomainException;
 import com.yowyob.fleet.domain.model.Driver;
 import com.yowyob.fleet.domain.model.Trip;
@@ -37,6 +39,10 @@ import static org.mockito.Mockito.*;
 /** Trip life cycle: planning, departure, arrival, return, changes, cancellation and mission complements. */
 class TripServiceLifecycleTest {
 
+    /** Événements des applications clientes : simulés (réponse vide), vérifiés par les tests dédiés. */
+    private final com.yowyob.fleet.application.service.integration.IntegrationEventRecorder events = org.mockito.Mockito.mock(com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.class, inv -> reactor.core.publisher.Mono.empty());
+
+
     TripR2dbcRepository tripRepository = Reactive.mock(TripR2dbcRepository.class);
     TripDetailR2dbcRepository detailRepository = Reactive.mock(TripDetailR2dbcRepository.class);
     TripMissionSubmissionR2dbcRepository submissionRepository = Reactive.mock(TripMissionSubmissionR2dbcRepository.class);
@@ -65,7 +71,7 @@ class TripServiceLifecycleTest {
     void setUp() {
         service = new TripService(tripRepository, detailRepository, submissionRepository, vehicleRepository,
                 driverPersistence, operationalRepo, distanceCalculator, geofenceApi, db.client, accessScope,
-                availability, fuelRepo, stopService, notifier);
+                availability, fuelRepo, stopService, notifier, events);
         when(tripRepository.findById(any(UUID.class))).thenAnswer(inv -> Mono.justOrEmpty(trips.get(inv.<UUID>getArgument(0))));
         when(tripRepository.save(any())).thenAnswer(inv -> {
             TripEntity t = inv.getArgument(0);
@@ -247,6 +253,9 @@ class TripServiceLifecycleTest {
         assertTrue(t.isDriverVehicleLinked());
         assertEquals(shift, db.last("UPDATE fleet.assignments SET status = 'IN_PROGRESS'").bindings().get("id"));
         verify(notifier).departed(any(), eq(manager));
+        // Événements des applications clientes : mission partie, véhicule en mission.
+        verify(events).record(List.of(new MissionChange(t.getId(), "SCHEDULED", "DEPARTED", null, null),
+                new VehicleChange(vehicleId, "AVAILABLE", "ON_TRIP", "mission:" + t.getId())));
     }
 
     // ── Arrival ────────────────────────────────────────────────────────
@@ -285,6 +294,7 @@ class TripServiceLifecycleTest {
         assertEquals(8, line.getDeliveredQuantity());
         verify(stopService).completeRemaining(eq(t.getId()), any(), eq("ok"));
         verify(notifier).tourDone(any(), eq(0L), eq(0), eq(driverId));
+        verify(events).missionStatusChanged(t.getId(), "DEPARTED", "ARRIVED", null);
     }
 
     private TripDetailEntity detail(UUID tripId, int qty) {
@@ -357,6 +367,8 @@ class TripServiceLifecycleTest {
         assertEquals(2, line.getReturnQuantity());
         verify(stopService).closeRemaining(t.getId());
         verify(notifier).completed(any(), eq(manager));
+        verify(events).missionStatusChanged(t.getId(), "ARRIVED", "COMPLETED", null);
+        verify(events).vehicleStatusChanged(vehicleId, "ON_TRIP", "AVAILABLE", "mission:" + t.getId());
     }
 
     // ── Changes ────────────────────────────────────────────────────────
@@ -413,6 +425,9 @@ class TripServiceLifecycleTest {
         assertEquals("AVAILABLE", vehicles.get(vehicleId).getStatus());
         assertEquals("ON_TRIP", vehicles.get(other).getStatus());
         verify(notifier).updated(any(), eq(manager), argThat(l -> l.get(0).equals("vehicle LT 2")));
+        verify(events).missionResumed(t.getId(), "DEPARTED", null);
+        verify(events).vehicleStatusChanged(vehicleId, "ON_TRIP", "AVAILABLE", "mission:" + t.getId());
+        verify(events).vehicleStatusChanged(other, "AVAILABLE", "ON_TRIP", "mission:" + t.getId());
     }
 
     @Test
@@ -454,7 +469,9 @@ class TripServiceLifecycleTest {
         assertEquals("AVAILABLE", v.getStatus());
         assertNull(v.getCurrentDriverId());
         verify(notifier).cancelled(any(), eq(manager), eq("client absent"));
+        verify(events).missionStatusChanged(t.getId(), "DEPARTED", "CANCELLED", "client absent");
         StepVerifier.create(service.cancelTrip(t.getId(), "again", manager)).expectErrorSatisfies(e -> assertCode(e, "TRP_006")).verify();
+        verify(events, times(1)).missionStatusChanged(eq(t.getId()), any(), eq("CANCELLED"), any());
     }
 
     @Test

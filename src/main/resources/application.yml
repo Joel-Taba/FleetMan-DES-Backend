@@ -223,6 +223,9 @@ application:
     topics:
       geofence-alerts: geofence-alerts-topic
       operation-events: operation-events-topic
+      # Events for client applications (docs/api-contracts/fleetman-events.v1.asyncapi.yaml)
+      mission-events: fleet-mission-events
+      resource-events: fleet-resource-events
       kernel-events: iwm.events.business
     kernel-events:
       enabled: ${KAFKA_KERNEL_EVENTS_ENABLED:true}

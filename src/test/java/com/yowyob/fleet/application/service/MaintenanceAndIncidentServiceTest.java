@@ -91,7 +91,8 @@ class MaintenanceAndIncidentServiceTest {
         ManageExpenseUseCase expenses = Reactive.mock(ManageExpenseUseCase.class);
         OperationalParameterR2dbcRepository operationalRepo = Reactive.mock(OperationalParameterR2dbcRepository.class);
         OperationNotifier notifications = Reactive.mock(OperationNotifier.class);
-        OperationLookup lookup = new OperationLookup(db.client, accessScope);
+        final com.yowyob.fleet.application.service.integration.IntegrationEventRecorder events = org.mockito.Mockito.mock(com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.class, inv -> reactor.core.publisher.Mono.empty());
+        OperationLookup lookup = new OperationLookup(db.client, accessScope, events);
         MaintenanceService service;
         final Map<UUID, Maintenance> store = new HashMap<>();
         final MaintenanceParameterEntity params = new MaintenanceParameterEntity();
@@ -196,6 +197,8 @@ class MaintenanceAndIncidentServiceTest {
                     new BigDecimal("65000"), "done", null))).assertNext(x -> assertEquals(Maintenance.Status.COMPLETED, x.getStatus())).verifyComplete();
             assertTrue(db.ran("SET status = 'AVAILABLE'"));
             verify(notifications, times(3)).maintenanceTransition(any(), eq(manager));
+            // Fin d'atelier effective (1 ligne modifiée) : le véhicule redevient disponible pour les applications clientes.
+            verify(events).vehicleStatusChanged(m.getVehicleId(), "MAINTENANCE", "AVAILABLE", "maintenance:" + id);
             StepVerifier.create(service.transition(new TransitionCommand(id, manager, "FLY", null, null, null, null, null)))
                     .expectError(MaintenanceWorkflowException.class).verify();
             StepVerifier.create(service.transition(new TransitionCommand(UUID.randomUUID(), manager, "START", null, null, null, null, null)))

@@ -13,6 +13,8 @@ Code: `src/main/java/com/yowyob/fleet/infrastructure/messaging/` (envelope, code
 |---|---|---|---|---|---|
 | `application.kafka.topics.operation-events` (`operation-events-topic`) | FleetMan out, FleetMan in | `fleet.maintenance.created`, `fleet.incident.reported` | 1 | FleetMan (`KafkaOperationEventAdapter`) | FleetMan (`OperationEventConsumer`), open to G1/G6 |
 | `application.kafka.topics.kernel-events` (`iwm.events.business`) | in | `core.organization.suspended`, `core.resource.status-changed`, `core.actor.deactivated` (legacy names `ORGANIZATION_SUSPENDED`, `RESOURCE_STATUS_CHANGED`, `ACTOR_DEACTIVATED`) | 1 (legacy unversioned accepted) | Kernel RT-Comops / G1 central core | FleetMan (`KernelEventConsumer`) |
+| `application.kafka.topics.mission-events` (`fleet-mission-events`) | out | `fleet.mission.status-changed`, `fleet.mission.stop-updated`, `fleet.assignment-request.decided` | 1 | FleetMan (`KafkaIntegrationEventAdapter`) | client applications (contract `docs/api-contracts/fleetman-events.v1.asyncapi.yaml`) |
+| `application.kafka.topics.resource-events` (`fleet-resource-events`) | out | `fleet.vehicle.status-changed` | 1 | FleetMan (`KafkaIntegrationEventAdapter`) | client applications |
 | `application.kafka.topics.geofence-alerts` (`geofence-alerts-topic`) | reserved | none yet | n/a | none | none |
 
 Activation:
@@ -131,6 +133,24 @@ Published after an incident is declared. Topic: `operation-events-topic`. Key: `
 
 FleetMan itself consumes both events in `OperationEventConsumer` to send the push notification to the
 fleet manager (template 8 for maintenance, 9 for an incident, 10 for a critical incident).
+
+### 3.3 Events for client applications (missions, stops, assignment requests, vehicles) v1
+
+Payloads, enums and examples: `docs/api-contracts/fleetman-events.v1.asyncapi.yaml` (source of truth).
+For these events `tenantId` is the **company** id (`fleet.companies.id`, the one the Integration API uses),
+and `correlationId` is the one of the assignment request the mission comes from, if any.
+
+| Event | Topic / key | Raised when |
+|---|---|---|
+| `fleet.mission.status-changed` | mission events / mission id | departure, arrival (all stops closed or global arrival), reopening (stop added after arrival), return (COMPLETED), cancellation, MISSED (planning job), interruption by a serious incident and resumption (status kept, `interrupted` + incident id in `reason`) |
+| `fleet.mission.stop-updated` | mission events / **mission id** (ordered with the mission) | stop ARRIVED, COMPLETED (also the stops closed by a global arrival), FAILED (`failureReason` = reason code), SKIPPED (by the manager, or left open at the return) |
+| `fleet.assignment-request.decided` | mission events / request id | decision on an assignment request (published by the assignment request services) |
+| `fleet.vehicle.status-changed` | resource events / vehicle id | departure / return of a mission, workshop in / out, immobilisation and release by an incident, manual status change, retirement, Kernel `core.resource.status-changed`. `reason`: `mission:<id>`, `incident:<id>`, `maintenance:<id>`, `kernel`, or the reason typed by the manager |
+
+How they are raised: services report each state change to `IntegrationEventRecorder`, which publishes it
+**after the commit** of the current transaction (nothing on rollback), in the background, with the context
+(mission, fleet, company, request, external references, plate) read in one batch per transaction. Only the
+contract statuses are published and a change without a real change is ignored.
 
 ## 4. Events consumed by FleetMan
 

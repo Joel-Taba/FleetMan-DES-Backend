@@ -78,8 +78,8 @@ class TripCrossRoleNotificationTest {
     void setUp() {
         tripService = new TripService(tripRepository, detailRepository, submissionRepository, vehicleRepository,
                 driverPersistence, operationalRepo, distanceCalculator, geofenceApi, db, accessScope,
-                availability, fuelRechargeRepository, stopService, notifier);
-        tripStopService = new TripStopService(stopRepository, detailRepository, tripRepository, accessScope, db, notifier);
+                availability, fuelRechargeRepository, stopService, notifier, com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.disabled());
+        tripStopService = new TripStopService(stopRepository, detailRepository, tripRepository, accessScope, db, notifier, com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.disabled());
 
         trip = new TripEntity();
         trip.setId(UUID.randomUUID());

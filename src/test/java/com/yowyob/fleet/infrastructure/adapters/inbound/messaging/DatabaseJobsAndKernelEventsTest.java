@@ -39,6 +39,10 @@ import static org.mockito.Mockito.when;
 /** Scheduled jobs that work through SQL (DatabaseClient) and the Kernel business event consumer. */
 class DatabaseJobsAndKernelEventsTest {
 
+    /** Événements des applications clientes : simulés (réponse vide), vérifiés par les tests dédiés. */
+    private final com.yowyob.fleet.application.service.integration.IntegrationEventRecorder events = org.mockito.Mockito.mock(com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.class, inv -> reactor.core.publisher.Mono.empty());
+
+
     private final UUID fleet = UUID.randomUUID();
     private final UUID driver = UUID.randomUUID();
     private final LocalDateTime start = LocalDateTime.of(2026, 11, 10, 8, 0);
@@ -50,10 +54,13 @@ class DatabaseJobsAndKernelEventsTest {
         UUID trip = UUID.randomUUID();
         FakeDatabaseClient db = new FakeDatabaseClient()
                 .rows("SET status = 'MISSED'", List.of(row("id", trip, "trip_code", "TRJ-1", "fleet_id", fleet, "driver_id", driver)));
-        PlanningAutomationJob job = new PlanningAutomationJob(db.client(), notifier);
+        PlanningAutomationJob job = new PlanningAutomationJob(db.client(), notifier, events);
         job.onStartup();
 
         verify(notifier).missed(trip, "TRJ-1", fleet, driver, 2);
+        // Les missions manquées partent en un lot d'événements (motif = cancel_reason renvoyé par l'UPDATE).
+        verify(events).record(List.of(new com.yowyob.fleet.application.service.integration.IntegrationEventRecorder
+                .MissionChange(trip, "SCHEDULED", "MISSED", null, null)));
         assertTrue(db.find("'NO_SHOW'").sql().contains("fleet.assignments"));
         assertTrue(db.find("'COMPLETED', updated_at").sql().contains("actual_km"));
         var archive = db.find("fleet.schedules");
@@ -63,7 +70,7 @@ class DatabaseJobsAndKernelEventsTest {
     @Test
     void planningAutomation_errorsDoNotEscape() {
         FakeDatabaseClient db = new FakeDatabaseClient().error("SET status = 'MISSED'", new IllegalStateException("db down"));
-        new PlanningAutomationJob(db.client(), mock(TripNotifier.class)).run();
+        new PlanningAutomationJob(db.client(), mock(TripNotifier.class), com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.disabled()).run();
         assertTrue(db.find("MISSED").sql().contains("fleet.trips")); // later statements are built eagerly but never run
     }
 
@@ -144,7 +151,7 @@ class DatabaseJobsAndKernelEventsTest {
     private final VehicleLocalR2dbcRepository vehicles = mock(VehicleLocalR2dbcRepository.class);
     private final DriverR2dbcRepository drivers = mock(DriverR2dbcRepository.class);
     private final UserLocalR2dbcRepository users = mock(UserLocalR2dbcRepository.class);
-    private final KernelEventConsumer consumer = new KernelEventConsumer(fleets, vehicles, drivers, users);
+    private final KernelEventConsumer consumer = new KernelEventConsumer(fleets, vehicles, drivers, users, events);
 
     @Test
     void organizationSuspended_deactivatesTheFleetManager() {
@@ -164,12 +171,14 @@ class DatabaseJobsAndKernelEventsTest {
     void resourceStatusChanged_updatesVehicleStatus() {
         UUID resource = UUID.randomUUID();
         VehicleLocalEntity v = new VehicleLocalEntity();
+        v.setId(UUID.randomUUID());
         v.setStatus("AVAILABLE");
         when(vehicles.findByKernelResourceId(resource)).thenReturn(Mono.just(v));
         when(vehicles.save(any())).thenAnswer(i -> Mono.just(i.getArgument(0)));
         consumer.onKernelEvent(new KernelEventConsumer.KernelBusinessEvent("RESOURCE_STATUS_CHANGED", resource.toString(),
                 Map.of("status", "MAINTENANCE")));
         assertEquals("MAINTENANCE", v.getStatus());
+        verify(events).vehicleStatusChanged(v.getId(), "AVAILABLE", "MAINTENANCE", "kernel");
     }
 
     @Test

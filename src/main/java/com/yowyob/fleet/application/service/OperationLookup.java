@@ -1,5 +1,6 @@
 package com.yowyob.fleet.application.service;
 
+import com.yowyob.fleet.application.service.integration.IntegrationEventRecorder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Service;
@@ -25,6 +26,8 @@ public class OperationLookup {
 
     private final DatabaseClient db;
     private final AccessScopeService accessScope;
+    /** Événements des applications clientes (statut du véhicule), publiés après validation. */
+    private final IntegrationEventRecorder events;
 
     /** Véhicule : flotte, immatriculation, entreprise (= administrateur), statut courant. */
     public record VehicleRef(UUID id, UUID fleetId, String plate, UUID companyId, String status) {}
@@ -138,7 +141,8 @@ public class OperationLookup {
                 .bind("v", vehicleId)
                 .bind("reason", reason)
                 .bind("now", LocalDateTime.now())
-                .fetch().rowsUpdated().then();
+                .fetch().rowsUpdated()
+                .flatMap(n -> n > 0 ? events.vehicleStatusChanged(vehicleId, "AVAILABLE", "MAINTENANCE", reason) : Mono.<Void>empty());
     }
 
     /**
@@ -158,6 +162,9 @@ public class OperationLookup {
                 .bind("m", maintenanceId)
                 .bind("now", LocalDateTime.now())
                 .fetch().rowsUpdated()
-                .map(n -> n > 0);
+                .flatMap(n -> n > 0
+                        ? events.vehicleStatusChanged(vehicleId, "MAINTENANCE", "AVAILABLE", "maintenance:" + maintenanceId)
+                                .thenReturn(true)
+                        : Mono.just(false));
     }
 }

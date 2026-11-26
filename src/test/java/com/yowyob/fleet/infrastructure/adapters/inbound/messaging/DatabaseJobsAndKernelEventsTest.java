@@ -58,6 +58,9 @@ class DatabaseJobsAndKernelEventsTest {
         job.onStartup();
 
         verify(notifier).missed(trip, "TRJ-1", fleet, driver, 2);
+        // Les missions manquées partent en un lot d'événements (motif = cancel_reason renvoyé par l'UPDATE).
+        verify(events).record(List.of(new com.yowyob.fleet.application.service.integration.IntegrationEventRecorder
+                .MissionChange(trip, "SCHEDULED", "MISSED", null, null)));
         assertTrue(db.find("'NO_SHOW'").sql().contains("fleet.assignments"));
         assertTrue(db.find("'COMPLETED', updated_at").sql().contains("actual_km"));
         var archive = db.find("fleet.schedules");
@@ -148,7 +151,7 @@ class DatabaseJobsAndKernelEventsTest {
     private final VehicleLocalR2dbcRepository vehicles = mock(VehicleLocalR2dbcRepository.class);
     private final DriverR2dbcRepository drivers = mock(DriverR2dbcRepository.class);
     private final UserLocalR2dbcRepository users = mock(UserLocalR2dbcRepository.class);
-    private final KernelEventConsumer consumer = new KernelEventConsumer(fleets, vehicles, drivers, users, com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.disabled());
+    private final KernelEventConsumer consumer = new KernelEventConsumer(fleets, vehicles, drivers, users, events);
 
     @Test
     void organizationSuspended_deactivatesTheFleetManager() {
@@ -168,12 +171,14 @@ class DatabaseJobsAndKernelEventsTest {
     void resourceStatusChanged_updatesVehicleStatus() {
         UUID resource = UUID.randomUUID();
         VehicleLocalEntity v = new VehicleLocalEntity();
+        v.setId(UUID.randomUUID());
         v.setStatus("AVAILABLE");
         when(vehicles.findByKernelResourceId(resource)).thenReturn(Mono.just(v));
         when(vehicles.save(any())).thenAnswer(i -> Mono.just(i.getArgument(0)));
         consumer.onKernelEvent(new KernelEventConsumer.KernelBusinessEvent("RESOURCE_STATUS_CHANGED", resource.toString(),
                 Map.of("status", "MAINTENANCE")));
         assertEquals("MAINTENANCE", v.getStatus());
+        verify(events).vehicleStatusChanged(v.getId(), "AVAILABLE", "MAINTENANCE", "kernel");
     }
 
     @Test

@@ -95,6 +95,9 @@ class IncidentImpactServiceTest {
         assertTrue(trip.isInterrupted());
         // Le chauffeur du trajet est prévenu de l'interruption.
         verify(notifier).tripInterrupted(incident, trip.getId(), trip.getTripCode(), trip.getDriverId(), manager);
+        // Événements des applications clientes : véhicule immobilisé, mission interrompue.
+        verify(events).vehicleStatusChanged(vehicleId, "ON_TRIP", "MAINTENANCE", "incident:" + incident.getId());
+        verify(events).missionInterrupted(trip.getId(), "DEPARTED", incident.getId());
     }
 
     @Test
@@ -142,6 +145,8 @@ class IncidentImpactServiceTest {
         assertNotNull(trip.getResumedAt());
         assertFalse(trip.isInterrupted());
         verify(notifier).tripResumed(any(), any(), any(), any(), any(), any());
+        verify(events).vehicleStatusChanged(vehicleId, "MAINTENANCE", "ON_TRIP", "incident:" + incident.getId());
+        verify(events).missionResumed(trip.getId(), "DEPARTED", null);
     }
 
     @Test

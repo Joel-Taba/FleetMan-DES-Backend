@@ -1,5 +1,7 @@
 package com.yowyob.fleet.application.service;
 
+import com.yowyob.fleet.application.service.integration.IntegrationEventRecorder;
+
 import com.yowyob.fleet.domain.exception.TripException;
 import com.yowyob.fleet.domain.model.TripStopRules.StopInput;
 import com.yowyob.fleet.domain.ports.in.ManageTripUseCase.TripDetailInput;
@@ -245,6 +247,8 @@ class TripStopServiceTest {
                 })
                 .verifyComplete();
         verify(notifier).lateArrival(eq(trip), eq(s), anyLong(), eq(driver));
+        verify(events).record(List.of(new IntegrationEventRecorder.StopChange(trip.getId(), s.getId(), s.getSequence(),
+                "ARRIVED", s.getArrivedAt(), null)));
         StepVerifier.create(service.arrive(trip.getId(), s.getId(), driver, null)).expectError(TripException.class).verify();
     }
 
@@ -273,6 +277,8 @@ class TripStopServiceTest {
         assertEquals(3, l.getDeliveredQuantity());
         assertEquals("DAMAGED", l.getShortageReason());
         verify(notifier).stopShortage(eq(trip), eq(s), eq(1), eq(driver));
+        verify(events).record(List.of(new IntegrationEventRecorder.StopChange(trip.getId(), s.getId(), s.getSequence(),
+                "COMPLETED", s.getCompletedAt(), null)));
     }
 
     @Test
@@ -293,6 +299,12 @@ class TripStopServiceTest {
                 .assertNext(x -> assertEquals("SKIPPED", x.status())).verifyComplete();
         verify(notifier).stopSkipped(eq(trip), eq(b), eq("client cancelled"), eq(manager));
         verify(notifier).tourDone(eq(trip), eq(0L), eq(2), eq(manager));
+        // Événements : arrêt en échec (avec motif), arrêt passé, puis la mission « livraisons terminées ».
+        verify(events).record(List.of(new IntegrationEventRecorder.StopChange(trip.getId(), a.getId(), a.getSequence(),
+                "FAILED", a.getCompletedAt(), "ABSENT")));
+        verify(events).record(List.of(new IntegrationEventRecorder.StopChange(trip.getId(), b.getId(), b.getSequence(),
+                "SKIPPED", b.getCompletedAt(), "client cancelled")));
+        verify(events).missionStatusChanged(trip.getId(), "DEPARTED", "ARRIVED", null);
     }
 
     @Test
@@ -306,6 +318,9 @@ class TripStopServiceTest {
         LocalDateTime at = LocalDateTime.now().minusMinutes(5);
         StepVerifier.create(service.completeRemaining(trip.getId(), at, "all good")).verifyComplete();
         assertTrue(stops.stream().allMatch(s -> "COMPLETED".equals(s.getStatus()) && "all good".equals(s.getNotes())));
+        // Un seul lot d'événements pour tous les arrêts clos d'un coup.
+        verify(events).record(argThat((java.util.List<? extends IntegrationEventRecorder.Change> l) -> l.size() == 2
+                && l.stream().allMatch(c -> c instanceof IntegrationEventRecorder.StopChange sc && "COMPLETED".equals(sc.status()))));
         StepVerifier.create(service.stopForNewLine(trip.getId(), null)).expectNext(stops.get(1).getId()).verifyComplete();
 
         stops.clear();

@@ -347,6 +347,7 @@ class VehicleServiceTest {
                 && "LT 777 ZZ".equals(v.licensePlate()) && "GASOLINE".equals(v.fuelType()) && v.tankCapacity() == 55.5
                 && v.color() == null && "Nissan".equals(v.brand()) && v.manufacturingYear() == 2019));
         verify(local).updateLifecycle(vehicleId, "MAINTENANCE", "Brakes", null, null, null, null);
+        verify(events).vehicleStatusChanged(vehicleId, "AVAILABLE", "MAINTENANCE", "Brakes");
         assertNull(d.getAssignedVehicleId());
         assertNull(ve.getCurrentDriverId());
     }

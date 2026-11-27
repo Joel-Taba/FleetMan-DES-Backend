@@ -33,11 +33,11 @@ public class TripCrewNotifier {
 
     public Mono<Void> added(TripEntity trip, TripCrewMember member, UUID actorId) {
         if (member.driverId() == null) return Mono.empty();
-        return notifier.toUser(member.driverId(), actorId, "Ajouté à l'équipage d'un trajet",
+        return TripNotifier.silenced().flatMap(silent -> silent ? Mono.<Void>empty() : notifier.toUser(member.driverId(), actorId, "Ajouté à l'équipage d'un trajet",
                 "Vous êtes " + roleLabel(member.role()) + " du trajet " + code(trip) + " le "
                         + TripNotifier.when(trip.getStartDate(), trip.getStartTime())
                         + returnPart(trip) + destinationPart(trip) + ".",
-                Level.INFO, CREW_ADDED, refs(trip));
+                Level.INFO, CREW_ADDED, refs(trip)));
     }
 
     public Mono<Void> removed(TripEntity trip, TripCrewMember member, UUID actorId, String reason) {

@@ -65,6 +65,18 @@ public class TripNotifier {
             "NO_TIME", "manque de temps",
             "OTHER", "autre motif");
 
+    /**
+     * Clé du contexte Reactor : quand elle vaut {@code true}, les notifications « trajet assigné » et
+     * « ajouté à l'équipage » de chaque trajet sont suspendues (répétition d'un trajet : un seul
+     * récapitulatif est envoyé à la fin, voir {@link #seriesAssigned}).
+     */
+    public static final String SILENT_PER_TRIP = "fleetman.trip.notify.silent";
+
+    /** Vrai si la chaîne en cours a demandé de suspendre les notifications par trajet. */
+    static Mono<Boolean> silenced() {
+        return Mono.deferContextual(ctx -> Mono.just(ctx.getOrDefault(SILENT_PER_TRIP, false)));
+    }
+
     private final AppNotifier notifier;
     private final VehicleLocalR2dbcRepository vehicles;
     private final TripStopR2dbcRepository stops;
@@ -73,6 +85,32 @@ public class TripNotifier {
 
     /** Nouveau trajet (planification, ou chauffeur remplaçant) : tout ce qu'il faut pour s'organiser. */
     public Mono<Void> assigned(TripEntity trip, UUID actorId) {
+        return silenced().flatMap(silent -> silent ? Mono.<Void>empty() : assignedNow(trip, actorId));
+    }
+
+    /**
+     * Récapitulatif d'une répétition : une seule notification par personne pour tous les trajets créés
+     * (dates, codes), au lieu d'une par trajet. {@code roleLabel} nul pour le chauffeur principal, sinon
+     * le rôle dans l'équipage. Le lien ouvre le premier trajet de la série.
+     */
+    public Mono<Void> seriesAssigned(UUID userId, UUID actorId, String roleLabel,
+                                     List<java.time.LocalDateTime> starts, List<String> codes, UUID firstTripId) {
+        if (userId == null || starts.isEmpty()) return Mono.empty();
+        java.time.LocalDateTime first = starts.get(0);
+        java.time.LocalDateTime last = starts.get(starts.size() - 1);
+        int n = starts.size();
+        String role = roleLabel == null ? "" : " en tant que " + roleLabel;
+        String span = n == 1 ? "le " + when(first) : "du " + first.toLocalDate().format(DAY) + " au " + last.toLocalDate().format(DAY);
+        String list = codes.size() <= 5 ? String.join(", ", codes)
+                : String.join(", ", codes.subList(0, 5)) + " et " + (codes.size() - 5) + " autre(s)";
+        String title = n == 1 ? "Nouveau trajet assigné" : n + " trajets assignés";
+        String event = roleLabel == null ? TRIP_ASSIGNED : TripCrewNotifier.CREW_ADDED;
+        return notifier.toUser(userId, actorId, title,
+                n + " trajet(s) planifié(s)" + role + " " + span + " : " + list + ".",
+                Level.INFO, event, AppNotifier.refs("tripId", firstTripId));
+    }
+
+    private Mono<Void> assignedNow(TripEntity trip, UUID actorId) {
         return Mono.zip(plate(trip.getVehicleId()), stopCount(trip.getId()))
                 .flatMap(t -> notifier.toUser(trip.getDriverId(), actorId, "Nouveau trajet assigné",
                         "Trajet " + code(trip) + " le " + when(trip.getStartDate(), trip.getStartTime())

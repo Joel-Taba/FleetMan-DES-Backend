@@ -52,6 +52,14 @@ public class TripRepeatService {
         this.crew = crew;
     }
 
+    /** Récapitulatif unique des trajets créés par une répétition ; absent des tests unitaires. */
+    private TripNotifier notifier;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setNotifier(TripNotifier notifier) {
+        this.notifier = notifier;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     public TripRepeatService(ManageTripUseCase trips, TripRepeatStore store, AccessScopeService accessScope,
                              TripAvailabilityService availability) {
@@ -136,7 +144,8 @@ public class TripRepeatService {
      * Ajoute à un trajet créé l'équipage de la trame. Chaque équipier passe les contrôles habituels ;
      * un refus ne défait pas le trajet : il est rapporté (motif) pour que le gestionnaire complète.
      */
-    private Mono<List<String>> copyCrew(TripBlueprint bp, UUID tripId, UUID actorId) {
+    private Mono<List<String>> copyCrew(TripBlueprint bp, UUID tripId, UUID actorId,
+                                        java.util.function.BiConsumer<UUID, String> onAdded) {
         Object raw = bp.extensions().get(CREW_EXTENSION);
         if (crew == null || !(raw instanceof List<?> list) || list.isEmpty()) return Mono.just(List.of());
         return Flux.fromIterable(list)
@@ -150,6 +159,7 @@ public class TripRepeatService {
                             m.get("phone") != null ? String.valueOf(m.get("phone")) : null);
                     String who = cmd.fullName() != null ? cmd.fullName() : "équipier";
                     return crew.add(tripId, actorId, cmd)
+                            .doOnNext(added -> { if (added.driverId() != null) onAdded.accept(added.driverId(), added.role()); })
                             .then(Mono.<String>empty())
                             .onErrorResume(e -> Mono.just(who + " non ajouté : " + e.getMessage()));
                 })
@@ -211,8 +221,16 @@ public class TripRepeatService {
                     AtomicBoolean seriesSaved = new AtomicBoolean(false);
                     Map<String, Object> rule = ruleJson(cmd, dates);
                     LocalDateTime now = LocalDateTime.now(clock);
+                    // Équipiers ajoutés, par chauffeur (rôle, trajets) : pour leur récapitulatif.
+                    Map<UUID, String> crewRoles = new LinkedHashMap<>();
+                    Map<UUID, List<UUID>> crewTrips = new LinkedHashMap<>();
+                    java.util.function.BiConsumer<UUID, String> onAdded = (driverId, role) -> crewRoles.putIfAbsent(driverId, role);
                     return Flux.fromIterable(dates)
-                            .concatMap(date -> occurrence(source, bp, date, cmd.startTime(), actorId, now)
+                            .concatMap(date -> occurrence(source, bp, date, cmd.startTime(), actorId, now,
+                                            (driverId, role, tripId2) -> {
+                                                onAdded.accept(driverId, role);
+                                                crewTrips.computeIfAbsent(driverId, k -> new java.util.ArrayList<>()).add(tripId2);
+                                            })
                                     .flatMap(o -> !"CREATED".equals(o.outcome()) ? Mono.just(o)
                                             : (seriesSaved.compareAndSet(false, true)
                                                     ? store.insertSeries(seriesId, source.getFleetId(), source.getId(), rule, localId)
@@ -220,6 +238,10 @@ public class TripRepeatService {
                                             .then(store.attachToSeries(o.tripId(), seriesId))
                                             .thenReturn(o)))
                             .collectList()
+                            .flatMap(list -> summarize(list, source.getDriverId(), crewRoles, crewTrips, actorId)
+                                    .thenReturn(list))
+                            // Une notification par trajet serait du bruit (jusqu'à 31) : on les suspend.
+                            .contextWrite(ctx -> ctx.put(TripNotifier.SILENT_PER_TRIP, true))
                             .map(list -> {
                                 int created = (int) list.stream().filter(o -> "CREATED".equals(o.outcome())).count();
                                 return new RepeatReport(created > 0 ? seriesId : null, list.size(), created,
@@ -228,8 +250,41 @@ public class TripRepeatService {
                 })));
     }
 
+    /** Équipier ajouté sur un trajet de la série (chauffeur, rôle, trajet). */
+    @FunctionalInterface
+    interface CrewAdded {
+        void accept(UUID driverId, String role, UUID tripId);
+    }
+
+    /**
+     * Récapitulatif unique : au chauffeur principal pour tous les trajets créés, à chaque chauffeur
+     * équipier pour ceux où il a été ajouté. Un échec d'envoi ne change pas le rapport.
+     */
+    private Mono<Void> summarize(List<Occurrence> list, UUID driverId, Map<UUID, String> crewRoles,
+                                 Map<UUID, List<UUID>> crewTrips, UUID actorId) {
+        if (notifier == null) return Mono.empty();
+        List<Occurrence> created = list.stream().filter(o -> "CREATED".equals(o.outcome())).toList();
+        if (created.isEmpty()) return Mono.empty();
+        Mono<Void> main = send(driverId, null, created, actorId);
+        Mono<Void> crewMsgs = Flux.fromIterable(crewTrips.entrySet())
+                .concatMap(e -> send(e.getKey(), TripCrewNotifier.roleLabel(crewRoles.get(e.getKey())),
+                        created.stream().filter(o -> e.getValue().contains(o.tripId())).toList(), actorId))
+                .then();
+        return main.then(crewMsgs).onErrorResume(e -> {
+            log.warn("[TRIP-REPEAT] récapitulatif non envoyé : {}", e.toString());
+            return Mono.empty();
+        });
+    }
+
+    private Mono<Void> send(UUID userId, String role, List<Occurrence> trips, UUID actorId) {
+        if (trips.isEmpty()) return Mono.empty();
+        return notifier.seriesAssigned(userId, actorId, role,
+                trips.stream().map(o -> LocalDateTime.of(o.date(), o.startTime())).toList(),
+                trips.stream().map(Occurrence::tripCode).toList(), trips.get(0).tripId());
+    }
+
     private Mono<Occurrence> occurrence(Trip source, TripBlueprint bp, LocalDate date, LocalTime time, UUID actorId,
-                                        LocalDateTime now) {
+                                        LocalDateTime now, CrewAdded crewAdded) {
         LocalDateTime start = bp.slotStart(date, time);
         if (!start.isAfter(now)) {
             var e = TripRepeatException.dateInPast();
@@ -238,7 +293,8 @@ public class TripRepeatService {
         var command = bp.toCommand(date, start.toLocalTime(), actorId, source.getFleetId(),
                 source.getVehicleId(), source.getDriverId());
         return trips.createTrip(command)
-                .flatMap(t -> copyCrew(bp, t.getId(), actorId).map(issues -> new Occurrence(start.toLocalDate(),
+                .flatMap(t -> copyCrew(bp, t.getId(), actorId, (d, r) -> crewAdded.accept(d, r, t.getId()))
+                        .map(issues -> new Occurrence(start.toLocalDate(),
                         start.toLocalTime(), "CREATED", t.getId(), t.getTripCode(), null,
                         issues.isEmpty() ? null : "Trajet créé ; équipage incomplet. " + String.join(" ; ", issues))))
                 .onErrorResume(DomainException.class, e -> Mono.just(refused(start, e.getBusinessCode(), e.getMessage())))

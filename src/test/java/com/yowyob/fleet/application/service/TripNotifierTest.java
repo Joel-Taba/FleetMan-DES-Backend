@@ -75,6 +75,29 @@ class TripNotifierTest {
     }
 
     @Test
+    void assigned_isSilentDuringARepeat() {
+        StepVerifier.create(notifier.assigned(trip, manager)
+                        .contextWrite(ctx -> ctx.put(TripNotifier.SILENT_PER_TRIP, true)))
+                .verifyComplete();
+        org.mockito.Mockito.verifyNoInteractions(app);
+    }
+
+    @Test
+    void seriesAssigned_summarisesAllTripsInOneMessage() {
+        org.mockito.Mockito.when(app.toUser(any(), any(), any(), any(), any(), any(), any())).thenReturn(Mono.empty());
+        UUID driver = UUID.randomUUID();
+        UUID first = UUID.randomUUID();
+        var starts = java.util.List.of(java.time.LocalDateTime.of(2026, 12, 1, 8, 0), java.time.LocalDateTime.of(2026, 12, 3, 8, 0));
+        StepVerifier.create(notifier.seriesAssigned(driver, manager, null, starts, java.util.List.of("TRJ-1", "TRJ-2"), first))
+                .verifyComplete();
+        org.mockito.Mockito.verify(app).toUser(org.mockito.ArgumentMatchers.eq(driver), org.mockito.ArgumentMatchers.eq(manager),
+                org.mockito.ArgumentMatchers.eq("2 trajets assignés"),
+                org.mockito.ArgumentMatchers.eq("2 trajet(s) planifié(s) du 01/12/2026 au 03/12/2026 : TRJ-1, TRJ-2."),
+                org.mockito.ArgumentMatchers.eq(Level.INFO), org.mockito.ArgumentMatchers.eq(TripNotifier.TRIP_ASSIGNED),
+                org.mockito.ArgumentMatchers.eq(AppNotifier.refs("tripId", first)));
+    }
+
+    @Test
     void assigned_tellsTheDriverEverythingNeeded() {
         StepVerifier.create(notifier.assigned(trip, manager)).verifyComplete();
 

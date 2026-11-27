@@ -95,6 +95,44 @@ class TripRepeatServiceTest {
     }
 
     @Test
+    @DisplayName("Répéter : un seul récapitulatif au chauffeur et à chaque équipier, contexte silencieux pendant la création")
+    void repeatSendsOneSummary() {
+        TripNotifier notifier = Reactive.mock(TripNotifier.class);
+        TripCrewService crew = Reactive.mock(TripCrewService.class);
+        service.setNotifier(notifier);
+        service.setCrew(crew);
+        UUID coDriver = UUID.randomUUID();
+        var co = new com.yowyob.fleet.domain.model.TripCrewMember(UUID.randomUUID(), source.getId(), "CO_DRIVER",
+                coDriver, "Paul Co", null, actor, null, null, null, null);
+        when(crew.activeMembers(source.getId())).thenReturn(Flux.just(co));
+        java.util.List<Boolean> silentSeen = new java.util.ArrayList<>();
+        Trip t1 = created("TRJ-1");
+        Trip t2 = created("TRJ-2");
+        when(trips.createTrip(any())).thenReturn(
+                Mono.deferContextual(ctx -> {
+                    silentSeen.add(ctx.getOrDefault(TripNotifier.SILENT_PER_TRIP, false));
+                    return Mono.just(t1);
+                }),
+                Mono.just(t2));
+        when(crew.add(any(), eq(actor), any())).thenAnswer(inv -> Mono.just(new com.yowyob.fleet.domain.model.TripCrewMember(
+                UUID.randomUUID(), inv.getArgument(0), "CO_DRIVER", coDriver, "Paul Co", null, actor, null, null, null, null)));
+        when(notifier.seriesAssigned(any(), any(), any(), anyList(), anyList(), any())).thenReturn(Mono.empty());
+
+        var cmd = new TripRepeatService.RepeatCommand(List.of(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 2)),
+                null, null, null, null, null, true);
+        StepVerifier.create(service.repeat(source.getId(), actor, cmd))
+                .assertNext(report -> assertThat(report.created()).isEqualTo(2))
+                .verifyComplete();
+
+        assertThat(silentSeen).containsExactly(true);
+        verify(notifier).seriesAssigned(eq(source.getDriverId()), eq(actor), isNull(), argThat(l -> l.size() == 2),
+                eq(List.of("TRJ-1", "TRJ-2")), eq(t1.getId()));
+        verify(notifier).seriesAssigned(eq(coDriver), eq(actor), eq(TripCrewNotifier.roleLabel("CO_DRIVER")),
+                argThat(l -> l.size() == 2), eq(List.of("TRJ-1", "TRJ-2")), eq(t1.getId()));
+        verifyNoMoreInteractions(notifier);
+    }
+
+    @Test
     @DisplayName("Répéter : chaque date est créée séparément ; un refus n'empêche pas les autres")
     void repeatReportsEachDate() {
         when(trips.createTrip(any()))

@@ -93,7 +93,7 @@ public class TripStopService {
     }
 
     public Flux<TripStop> list(UUID tripId, UUID actorId) {
-        return tripFor(tripId, actorId, false).thenMany(Flux.defer(() ->
+        return tripFor(tripId, actorId, false, false).thenMany(Flux.defer(() ->
                 stops.findAllByTripIdOrderBySequence(tripId).map(TripStopService::toDomain)));
     }
 
@@ -581,12 +581,31 @@ public class TripStopService {
 
     /** Le trajet, si l'acteur en est le chauffeur ou gère sa flotte ({@code managerOnly} : gestionnaire seul). */
     private Mono<TripEntity> tripFor(UUID tripId, UUID actorId, boolean managerOnly) {
+        return tripFor(tripId, actorId, managerOnly, true);
+    }
+
+    /**
+     * Équipage (084) : hors gestionnaire seul, un second chauffeur agit comme le chauffeur principal
+     * ({@code coDriverOnly}) ; pour la lecture, tout équipier chauffeur ({@code coDriverOnly} faux).
+     */
+    private Mono<TripEntity> tripFor(UUID tripId, UUID actorId, boolean managerOnly, boolean coDriverOnly) {
         return trips.findById(tripId)
                 .switchIfEmpty(Mono.error(TripException.notFound(tripId)))
                 .flatMap(trip -> accessScope.resolveLocalUserId(actorId).flatMap(localId ->
                         !managerOnly && (localId.equals(trip.getDriverId()) || actorId.equals(trip.getDriverId()))
                                 ? Mono.just(trip)
-                                : accessScope.assertTripFleetAccess(actorId, trip.getFleetId()).thenReturn(trip)));
+                                : accessScope.assertTripFleetAccess(actorId, trip.getFleetId()).thenReturn(trip)
+                                        .onErrorResume(e -> managerOnly || crewPort == null ? Mono.error(e)
+                                                : crewPort.isActiveMember(tripId, localId, coDriverOnly)
+                                                        .flatMap(member -> member ? Mono.just(trip) : Mono.<TripEntity>error(e)))));
+    }
+
+    /** Équipage du trajet (084), injecté par mutateur ; absent des tests unitaires. */
+    private com.yowyob.fleet.domain.ports.out.TripCrewPersistencePort crewPort;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCrewPort(com.yowyob.fleet.domain.ports.out.TripCrewPersistencePort crewPort) {
+        this.crewPort = crewPort;
     }
 
     private Mono<TripStopEntity> owned(UUID tripId, UUID stopId) {

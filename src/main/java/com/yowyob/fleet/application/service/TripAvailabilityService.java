@@ -112,6 +112,9 @@ public class TripAvailabilityService {
                             : hasValidLicense(d.id(), validOn);
                 })
                 .flatMap(ok -> ok ? trips.existsOverlappingTripForDriver(d.id(), q.start(), q.end(), LocalDateTime.now(), q.excludeTripId())
+                        .map(busy -> !Boolean.TRUE.equals(busy)) : Mono.just(false))
+                // Équipier d'un autre trajet sur ce créneau : occupé comme un chauffeur principal.
+                .flatMap(ok -> ok ? availability.driverIsCrewOnOverlappingTrip(d.id(), q.start(), q.end(), q.excludeTripId())
                         .map(busy -> !Boolean.TRUE.equals(busy)) : Mono.just(false));
         return checks.flatMap(ok -> ok ? driverSlot(d.id(), q) : Mono.just(new Slot(false, null)))
                 .flatMap(slot -> {

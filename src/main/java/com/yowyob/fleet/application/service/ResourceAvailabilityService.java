@@ -23,6 +23,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.UUID;
+import org.springframework.r2dbc.core.DatabaseClient;
 import java.util.function.Supplier;
 
 /**
@@ -92,7 +93,44 @@ public class ResourceAvailabilityService {
                 .filter(a -> !a.getVehicleId().equals(vehicleId))
                 .hasElements()
                 .flatMap(busy -> fail(busy, TripException::driverSlotConflict));
-        return lock.then(vehicleTrips).then(driverTrips).then(vehicleAssignments).then(driverAssignments);
+        // Équipage (084) : un chauffeur équipier d'un autre trajet est occupé comme un chauffeur principal.
+        Mono<Void> driverCrew = driverIsCrewOnOverlappingTrip(driverId, start, end, excludeTripId)
+                .flatMap(busy -> fail(busy, TripException::driverSlotConflict));
+        return lock.then(vehicleTrips).then(driverTrips).then(driverCrew).then(vehicleAssignments).then(driverAssignments);
+    }
+
+    /**
+     * Le chauffeur est-il équipier (second chauffeur ou assistant) d'un trajet non terminé qui chevauche
+     * le créneau ? Même définition du créneau que pour le chauffeur principal (TripR2dbcRepository).
+     */
+    public Mono<Boolean> driverIsCrewOnOverlappingTrip(UUID driverId, LocalDateTime start, LocalDateTime end,
+                                                       UUID excludeTripId) {
+        if (db == null || driverId == null) return Mono.just(false);
+        DatabaseClient.GenericExecuteSpec spec = db.sql("SELECT EXISTS (SELECT 1 FROM fleet.trip_crew c "
+                        + "JOIN fleet.trips t ON t.id = c.trip_id "
+                        + "WHERE c.driver_id = :driverId AND c.removed_at IS NULL AND " + TripR2dbcRepository.OPEN_TRIP
+                        + "AND " + TripR2dbcRepository.SLOT_START + " < :slotEnd AND " + TripR2dbcRepository.SLOT_END
+                        + " > :slotStart) AS busy")
+                .bind("driverId", driverId)
+                .bind("slotStart", start)
+                .bind("slotEnd", end)
+                .bind("now", LocalDateTime.now());
+        spec = excludeTripId != null ? spec.bind("excludeTripId", excludeTripId) : spec.bindNull("excludeTripId", UUID.class);
+        return spec.map((row, meta) -> Boolean.TRUE.equals(row.get("busy", Boolean.class)))
+                .one()
+                .defaultIfEmpty(false);
+    }
+
+    /** Le chauffeur est-il équipier d'un trajet non terminé (planifié ou en cours) ? */
+    public Mono<Boolean> driverHasOpenCrewTrip(UUID driverId) {
+        if (db == null || driverId == null) return Mono.just(false);
+        return db.sql("SELECT EXISTS (SELECT 1 FROM fleet.trip_crew c JOIN fleet.trips t ON t.id = c.trip_id "
+                        + "WHERE c.driver_id = :driverId AND c.removed_at IS NULL AND t.deleted_at IS NULL "
+                        + "AND t.status IN ('SCHEDULED', 'DEPARTED', 'ARRIVED')) AS busy")
+                .bind("driverId", driverId)
+                .map((row, meta) -> Boolean.TRUE.equals(row.get("busy", Boolean.class)))
+                .one()
+                .defaultIfEmpty(false);
     }
 
     /** Le binôme véhicule/chauffeur peut-il être affecté sur ce créneau ? */
@@ -124,7 +162,11 @@ public class ResourceAvailabilityService {
                     return Mono.<Void>empty();
                 })
                 .then();
-        return lock.then(vehicleAssignments).then(driverAssignments).then(crossTrips);
+        // Équipage (084) : un chauffeur équipier d'un trajet sur ce créneau ne peut pas prendre un poste.
+        Mono<Void> crewTrips = driverIsCrewOnOverlappingTrip(driverId, start, end, null)
+                .flatMap(busy -> fail(busy, () -> PlanningException.driverConflict(
+                        driverId, start.toString(), end.toString())));
+        return lock.then(vehicleAssignments).then(driverAssignments).then(crossTrips).then(crewTrips);
     }
 
     // ── Flotte opérationnelle ────────────────────────────────────────────────
@@ -291,6 +333,7 @@ public class ResourceAvailabilityService {
 
     public Mono<Boolean> driverHasOpenCommitments(UUID driverId) {
         return tripRepository.existsActiveTripForDriver(driverId)
+                .flatMap(hasTrip -> Boolean.TRUE.equals(hasTrip) ? Mono.just(true) : driverHasOpenCrewTrip(driverId))
                 .flatMap(hasTrip -> Boolean.TRUE.equals(hasTrip)
                         ? Mono.just(true)
                         : assignmentPort.findByDriverId(driverId).any(ResourceAvailabilityService::isOpenCommitment));

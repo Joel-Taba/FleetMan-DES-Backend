@@ -208,7 +208,17 @@ public class TripTrackingService implements TrackTripUseCase {
             .defaultIfEmpty(actorId)
             .flatMap(localId -> localId.equals(trip.getDriverId())
                 ? Mono.<Void>empty()
-                : Mono.<Void>error(TripException.forbidden()));
+                // Équipage (084) : le second chauffeur envoie aussi la position, comme le principal.
+                : (crewPort == null ? Mono.just(false) : crewPort.isActiveMember(trip.getId(), localId, true))
+                    .flatMap(coDriver -> coDriver ? Mono.<Void>empty() : Mono.<Void>error(TripException.forbidden())));
+    }
+
+    /** Équipage du trajet (084), injecté par mutateur ; absent des tests unitaires. */
+    private com.yowyob.fleet.domain.ports.out.TripCrewPersistencePort crewPort;
+
+    @Autowired(required = false)
+    void setCrewPort(com.yowyob.fleet.domain.ports.out.TripCrewPersistencePort crewPort) {
+        this.crewPort = crewPort;
     }
 
     /** Le chauffeur du trajet, ou un gestionnaire ayant accès à sa flotte. */

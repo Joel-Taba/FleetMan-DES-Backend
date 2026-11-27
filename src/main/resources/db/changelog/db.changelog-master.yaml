@@ -294,3 +294,6 @@ databaseChangeLog:
   # 83. Trajets répétés : séries (trips.series_id, trip_series) et modèles de trajet par flotte.
   - include:
       file: db/changelog/changes/083-trip-repeat.sql
+  # 84. Équipage du trajet : second chauffeur et assistants (chauffeurs de la flotte ou externes).
+  - include:
+      file: db/changelog/changes/084-trip-crew.sql

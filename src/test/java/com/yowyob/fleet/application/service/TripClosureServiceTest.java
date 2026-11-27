@@ -385,7 +385,7 @@ class TripClosureServiceTest {
                 Reactive.mock(TripMissionSubmissionR2dbcRepository.class), vehicleRepository, driverPersistence,
                 operationalRepo, Reactive.mock(DistanceCalculatorPort.class), Reactive.mock(ExternalGeofencePort.class),
                 db.client, accessScope, Reactive.mock(ResourceAvailabilityService.class), fuelRepo, stopService,
-                Reactive.mock(TripNotifier.class), events);
+                Reactive.mock(TripNotifier.class), events, Reactive.mock(TripChecklistService.class));
         when(detailRepository.findAllByTripIdOrderBySortOrder(any())).thenReturn(Flux.empty());
         when(stopService.stopsOf(any())).thenReturn(Mono.just(List.of()));
         when(tripRepository.findByTripCode(any())).thenAnswer(inv -> Mono.justOrEmpty(trips.values().stream()

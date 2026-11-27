@@ -288,3 +288,6 @@ databaseChangeLog:
   #     validé, corrigé ou renvoyé en correction par le gestionnaire.
   - include:
       file: db/changelog/changes/081-trip-return-declaration.sql
+  # 82. Frais rattachés au trajet (expenses.trip_id) et types PARKING, MEAL, LODGING.
+  - include:
+      file: db/changelog/changes/082-trip-expenses.sql

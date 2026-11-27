@@ -91,6 +91,9 @@ public class ExpenseEntity implements Persistable<UUID> {
     @Column("receipt_mime")
     private String receiptMime;
 
+    @Column("trip_id")
+    private UUID tripId;
+
     @Transient
     private boolean isNew = false;
 

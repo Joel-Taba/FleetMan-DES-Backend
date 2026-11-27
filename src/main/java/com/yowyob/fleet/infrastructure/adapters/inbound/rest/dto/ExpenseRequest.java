@@ -9,12 +9,12 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-@Schema(description = "Requête de création d'une dépense manuelle (FINE, TOLL, OTHER uniquement)")
+@Schema(description = "Requête de création d'une dépense manuelle (FINE, TOLL, PARKING, MEAL, LODGING, OTHER)")
 public record ExpenseRequest(
 
         @NotNull(message = "Le type de dépense est obligatoire.")
         @Schema(description = "Type de dépense manuelle", example = "FINE",
-                allowableValues = {"FINE", "TOLL", "OTHER"})
+                allowableValues = {"FINE", "TOLL", "PARKING", "MEAL", "LODGING", "OTHER"})
         Expense.ExpenseType expenseType,
 
         @NotNull(message = "Le montant est obligatoire.")

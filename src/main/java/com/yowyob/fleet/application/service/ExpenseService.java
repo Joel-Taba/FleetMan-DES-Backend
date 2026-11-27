@@ -81,6 +81,7 @@ public class ExpenseService implements ManageExpenseUseCase {
                                 null
                         );
                         expense.setCreatedBy(cmd.createdBy());
+                        expense.setTripId(cmd.tripId());
                         if (cmd.receiptUrl() != null && !cmd.receiptUrl().isBlank()) {
                             expense.attachReceipt(cmd.receiptUrl(), cmd.receiptName(), cmd.receiptMime());
                         }
@@ -136,7 +137,8 @@ public class ExpenseService implements ManageExpenseUseCase {
                                     null);
                             expense.setCreatedBy(cmd.createdBy());
                             expense.attachReceipt(cmd.receiptUrl(), cmd.receiptName(), cmd.receiptMime());
-                            return evaluateApproval(expense).flatMap(expensePersistence::save)
+                            return TripExpenseLinks.linkIncident(db, expense, cmd.incidentId())
+                                    .flatMap(this::evaluateApproval).flatMap(expensePersistence::save)
                                     .flatMap(saved -> notifications.expenseCreated(saved, cmd.createdBy()).thenReturn(saved));
                         })));
     }
@@ -295,7 +297,8 @@ public class ExpenseService implements ManageExpenseUseCase {
                 null
         );
 
-        return evaluateApproval(expense)
+        return TripExpenseLinks.linkAuto(db, expense)
+                .flatMap(this::evaluateApproval)
                 .flatMap(expensePersistence::save)
                 .flatMap(saved -> {
                     log.info("✅ Dépense auto [{}] créée pour véhicule {} : montant: {} FCFA",
@@ -365,7 +368,8 @@ public class ExpenseService implements ManageExpenseUseCase {
                                     if (receiptUrl != null && !receiptUrl.isBlank()) {
                                         expense.attachReceipt(receiptUrl, receiptName, receiptMime);
                                     }
-                                    return evaluateApproval(expense).flatMap(expensePersistence::save)
+                                    return TripExpenseLinks.linkAuto(db, expense)
+                                            .flatMap(this::evaluateApproval).flatMap(expensePersistence::save)
                                             .flatMap(saved -> notifications.expenseCreated(saved, driverId));
                                 }))
                                 .then());
@@ -458,9 +462,14 @@ public class ExpenseService implements ManageExpenseUseCase {
                     BigDecimal inc     = sum(expenses, Expense.ExpenseType.INCIDENT);
                     BigDecimal fine    = sum(expenses, Expense.ExpenseType.FINE);
                     BigDecimal toll    = sum(expenses, Expense.ExpenseType.TOLL);
+                    BigDecimal parking = sum(expenses, Expense.ExpenseType.PARKING);
+                    BigDecimal meal    = sum(expenses, Expense.ExpenseType.MEAL);
+                    BigDecimal lodging = sum(expenses, Expense.ExpenseType.LODGING);
                     BigDecimal other   = sum(expenses, Expense.ExpenseType.OTHER);
-                    BigDecimal total   = fuel.add(maint).add(inc).add(fine).add(toll).add(other);
-                    return new ExpenseSummaryDto(fuel, maint, inc, fine, toll, other, total, expenses.size());
+                    BigDecimal total   = fuel.add(maint).add(inc).add(fine).add(toll)
+                            .add(parking).add(meal).add(lodging).add(other);
+                    return new ExpenseSummaryDto(fuel, maint, inc, fine, toll, parking, meal, lodging, other, total,
+                            expenses.size());
                 });
     }
 

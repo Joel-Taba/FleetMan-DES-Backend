@@ -120,6 +120,11 @@ public class ExpensePersistenceAdapter implements ExpensePersistencePort {
     }
 
     @Override
+    public Flux<Expense> findByTripId(UUID tripId) {
+        return repository.findByTripIdOrderByExpenseDateDesc(tripId).map(this::toDomain);
+    }
+
+    @Override
     public Flux<Expense> findBySourceId(UUID sourceId) {
         return repository.findBySourceId(sourceId).map(this::toDomain);
     }
@@ -174,6 +179,7 @@ public class ExpensePersistenceAdapter implements ExpensePersistencePort {
                 ? Expense.ApprovalLevel.valueOf(e.getApprovalLevel()) : Expense.ApprovalLevel.MANAGER);
         expense.setOverBudget(e.isOverBudget());
         expense.attachReceipt(e.getReceiptUrl(), e.getReceiptName(), e.getReceiptMime());
+        expense.setTripId(e.getTripId());
 
         return expense;
     }
@@ -204,6 +210,7 @@ public class ExpensePersistenceAdapter implements ExpensePersistencePort {
         entity.setReceiptUrl(e.getReceiptUrl());
         entity.setReceiptName(e.getReceiptName());
         entity.setReceiptMime(e.getReceiptMime());
+        entity.setTripId(e.getTripId());
         entity.setDriverFullName(e.getDriverFullName());
         entity.setCreatedAt(e.getCreatedAt());
         return entity;

@@ -21,7 +21,7 @@ public interface ManageExpenseUseCase {
     // ── Commandes ─────────────────────────────────────────────────────────────
 
     record CreateManualExpenseCommand(
-            Expense.ExpenseType expenseType,    // Limité à FINE, TOLL, OTHER pour saisie manuelle
+            Expense.ExpenseType expenseType,    // Saisie manuelle : FINE, TOLL, PARKING, MEAL, LODGING, OTHER
             BigDecimal amount,
             String description,
             LocalDateTime expenseDate,          // Optionnel — défaut now()
@@ -30,8 +30,16 @@ public interface ManageExpenseUseCase {
             UUID createdBy,                     // Auteur de la saisie : il ne pourra pas la valider
             String receiptUrl,                  // Justificatif (exigé pour approuver, ajoutable ensuite)
             String receiptName,
-            String receiptMime
-    ) {}
+            String receiptMime,
+            UUID tripId                         // Trajet de rattachement (règles vérifiées par TripExpenseService)
+    ) {
+        public CreateManualExpenseCommand(Expense.ExpenseType expenseType, BigDecimal amount, String description,
+                                          LocalDateTime expenseDate, UUID vehicleId, UUID driverId, UUID createdBy,
+                                          String receiptUrl, String receiptName, String receiptMime) {
+            this(expenseType, amount, description, expenseDate, vehicleId, driverId, createdBy,
+                    receiptUrl, receiptName, receiptMime, null);
+        }
+    }
 
     record UpdateExpenseCommand(
             UUID expenseId,
@@ -209,6 +217,9 @@ public interface ManageExpenseUseCase {
             BigDecimal incident,
             BigDecimal fine,
             BigDecimal toll,
+            BigDecimal parking,
+            BigDecimal meal,
+            BigDecimal lodging,
             BigDecimal other,
             BigDecimal total,
             long count

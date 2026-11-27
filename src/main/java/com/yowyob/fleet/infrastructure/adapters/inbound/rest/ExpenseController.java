@@ -93,9 +93,11 @@ public class ExpenseController {
     @Operation(summary = "Dépenses de l'entreprise",
                description = "Toutes les dépenses des flottes de l'entreprise ; adminOnly=true limite aux dépenses en attente de "
                        + "validation par l'administrateur.")
-    public Flux<ExpenseResponse> listCompany(@RequestParam(defaultValue = "false") boolean adminOnly, Authentication auth) {
+    public Flux<ExpenseResponse> listCompany(@RequestParam(defaultValue = "false") boolean adminOnly,
+                                             @RequestParam(required = false) UUID tripId, Authentication auth) {
         return companyScope.requireOwnCompany(getUserId(auth))
                 .flatMapMany(expenseUseCase::getAllByCompany)
+                .filter(e -> tripId == null || tripId.equals(e.getTripId()))
                 .filter(e -> !adminOnly || (e.getStatus() == com.yowyob.fleet.domain.model.Expense.ExpenseStatus.PENDING
                         && e.getApprovalLevel() == com.yowyob.fleet.domain.model.Expense.ApprovalLevel.ADMIN))
                 .map(ExpenseResponse::from);
@@ -106,18 +108,22 @@ public class ExpenseController {
     @GetMapping
     @PreAuthorize("hasRole('FLEET_MANAGER')")
     @Operation(summary = "Lister mes dépenses",
-               description = "Retourne toutes les dépenses (auto et manuelles) de toutes les flottes gérées par le manager connecté.")
-    public Flux<ExpenseResponse> listAll(Authentication auth) {
-        return expenseUseCase.getAllByManager(getUserId(auth)).map(ExpenseResponse::from);
+               description = "Retourne toutes les dépenses (auto et manuelles) de toutes les flottes gérées par le manager connecté. "
+                       + "tripId limite aux frais rattachés à ce trajet.")
+    public Flux<ExpenseResponse> listAll(@RequestParam(required = false) UUID tripId, Authentication auth) {
+        return expenseUseCase.getAllByManager(getUserId(auth))
+                .filter(e -> tripId == null || tripId.equals(e.getTripId()))
+                .map(ExpenseResponse::from);
     }
 
     @GetMapping("/mine")
     @PreAuthorize("hasRole('FLEET_DRIVER')")
     @Operation(summary = "Mes dépenses (chauffeur)",
                description = "Dépenses rattachées au chauffeur connecté : péages, amendes, pleins, avec leur statut de validation.")
-    public Flux<ExpenseResponse> mine(Authentication auth) {
+    public Flux<ExpenseResponse> mine(@RequestParam(required = false) UUID tripId, Authentication auth) {
         return accessScope.resolveLocalUserId(getUserId(auth))
                 .flatMapMany(expenseUseCase::getByDriver)
+                .filter(e -> tripId == null || tripId.equals(e.getTripId()))
                 .map(ExpenseResponse::from);
     }
 
@@ -298,7 +304,7 @@ public class ExpenseController {
         return CsvExportUtil.export(
                 flux,
                 List.of("ID", "Type", "Montant (FCFA)", "Description", "Date",
-                        "Statut", "Source", "Véhicule", "Flotte", "Chauffeur", "Créé le"),
+                        "Statut", "Source", "Véhicule", "Flotte", "Chauffeur", "Créé le", "Trajet"),
                 e -> List.of(
                         e.id() != null ? e.id().toString() : "",
                         e.expenseType() != null ? e.expenseType() : "",
@@ -310,7 +316,8 @@ public class ExpenseController {
                         e.vehicleRegistration() != null ? e.vehicleRegistration() : "",
                         e.fleetId() != null ? e.fleetId().toString() : "",
                         e.driverFullName() != null ? e.driverFullName() : "",
-                        e.createdAt() != null ? e.createdAt().toString() : ""
+                        e.createdAt() != null ? e.createdAt().toString() : "",
+                        e.tripId() != null ? e.tripId().toString() : ""
                 )
         ).map(csv -> ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"depenses.csv\"")

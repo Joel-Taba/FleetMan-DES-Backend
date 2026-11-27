@@ -25,7 +25,8 @@ public class BudgetTrackingService {
     private static final String SCOPE_FLEETS = "SELECT id FROM fleet.fleets WHERE deleted_at IS NULL AND (manager_id = :a OR company_id = :a)";
     private static final Map<String, String> TYPE_LABELS = Map.of(
             "FUEL", "Carburant", "MAINTENANCE", "Maintenance", "INCIDENT", "Incident", "TOLL", "Péage",
-            "FINE", "Amende", "PARKING", "Stationnement", "INSURANCE", "Assurance", "OTHER", "Autre");
+            "FINE", "Amende", "PARKING", "Stationnement", "INSURANCE", "Assurance", "OTHER", "Autre",
+            "MEAL", "Repas", "LODGING", "Hébergement");
 
     private final DatabaseClient db;
     private final AccessScopeService accessScope;

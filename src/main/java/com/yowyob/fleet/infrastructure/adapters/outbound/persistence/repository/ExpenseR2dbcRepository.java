@@ -21,6 +21,9 @@ public interface ExpenseR2dbcRepository extends ReactiveCrudRepository<ExpenseEn
 
     Flux<ExpenseEntity> findByDriverId(UUID driverId);
 
+    /** Frais rattachés à un trajet (migration 082). */
+    Flux<ExpenseEntity> findByTripIdOrderByExpenseDateDesc(UUID tripId);
+
     Flux<ExpenseEntity> findByFleetId(UUID fleetId);
 
     /**

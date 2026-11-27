@@ -280,3 +280,7 @@ databaseChangeLog:
       file: db/changelog/changes/078-integration-external-references.sql
   - include:
       file: db/changelog/changes/079-integration-reassignment-suggestions.sql
+  # 80. Check-list avant départ : points contrôlés par le chauffeur, défaut grave soumis à la
+  #     décision du gestionnaire, contournement motivé (colonnes sur le trajet).
+  - include:
+      file: db/changelog/changes/080-trip-checklists.sql

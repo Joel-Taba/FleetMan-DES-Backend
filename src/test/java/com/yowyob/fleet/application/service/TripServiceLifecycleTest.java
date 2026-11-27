@@ -56,6 +56,8 @@ class TripServiceLifecycleTest {
     FuelRechargeR2dbcRepository fuelRepo = Reactive.mock(FuelRechargeR2dbcRepository.class);
     TripStopService stopService = Reactive.mock(TripStopService.class);
     TripNotifier notifier = Reactive.mock(TripNotifier.class);
+    /** Check-list avant départ : garde neutre (départ permis), testée dans TripChecklistServiceTest. */
+    TripChecklistService checklistGate = Reactive.mock(TripChecklistService.class);
     FakeDb db = new FakeDb();
     TripService service;
 
@@ -71,7 +73,7 @@ class TripServiceLifecycleTest {
     void setUp() {
         service = new TripService(tripRepository, detailRepository, submissionRepository, vehicleRepository,
                 driverPersistence, operationalRepo, distanceCalculator, geofenceApi, db.client, accessScope,
-                availability, fuelRepo, stopService, notifier, events);
+                availability, fuelRepo, stopService, notifier, events, checklistGate);
         when(tripRepository.findById(any(UUID.class))).thenAnswer(inv -> Mono.justOrEmpty(trips.get(inv.<UUID>getArgument(0))));
         when(tripRepository.save(any())).thenAnswer(inv -> {
             TripEntity t = inv.getArgument(0);
@@ -220,6 +222,29 @@ class TripServiceLifecycleTest {
         when(operationalRepo.findByVehicleId(vehicleId)).thenReturn(Mono.just(op));
         StepVerifier.create(service.startTrip(t.getId(), new StartTripCommand(new BigDecimal("1400"), null), manager))
                 .expectErrorSatisfies(e -> assertCode(e, "TRP_021")).verify();
+    }
+
+    @Test
+    @DisplayName("Departure is refused while the pre-departure checklist blocks it, before any side effect")
+    void start_blockedByChecklist() {
+        TripEntity t = trip("SCHEDULED");
+        when(checklistGate.assertDepartureAllowed(any()))
+                .thenReturn(Mono.error(com.yowyob.fleet.domain.exception.TripChecklistException.majorDefectPending()));
+        StepVerifier.create(service.startTrip(t.getId(), null, manager)).expectErrorSatisfies(e -> assertCode(e, "CHK_507")).verify();
+        assertEquals("SCHEDULED", t.getStatus());
+        assertEquals("AVAILABLE", vehicles.get(vehicleId).getStatus());
+        verify(checklistGate).assertDepartureAllowed(t);
+    }
+
+    @Test
+    @DisplayName("Departure is refused when the pre-departure checklist blocks it, before any change")
+    void start_checklistBlocks() {
+        TripEntity t = trip("SCHEDULED");
+        when(checklistGate.assertDepartureAllowed(any()))
+                .thenReturn(Mono.error(com.yowyob.fleet.domain.exception.TripChecklistException.missing()));
+        StepVerifier.create(service.startTrip(t.getId(), null, manager)).expectErrorSatisfies(e -> assertCode(e, "CHK_506")).verify();
+        assertEquals("SCHEDULED", t.getStatus());
+        assertEquals("AVAILABLE", vehicles.get(vehicleId).getStatus());
     }
 
     @Test

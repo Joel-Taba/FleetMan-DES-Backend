@@ -67,7 +67,8 @@ class TripServiceConflictTest {
                 tripRepository, detailRepository, submissionRepository, vehicleRepository,
                 driverPersistence, operationalRepo, distanceCalculator,
                 geofenceApi, db, accessScope, availability, fuelRechargeRepository, stopService, notifier,
-                com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.disabled()
+                com.yowyob.fleet.application.service.integration.IntegrationEventRecorder.disabled(),
+                com.yowyob.fleet.testsupport.Reactive.mock(TripChecklistService.class)
         );
         vehicleId = UUID.randomUUID();
         driverId = UUID.randomUUID();

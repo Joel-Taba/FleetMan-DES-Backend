@@ -40,6 +40,8 @@ public class FileAccessService {
                         .flatMap(trip -> superAdmin ? Mono.just(true) : assertTripCrewOrFleet(actorId, trip).thenReturn(true))))
                 .switchIfEmpty(Mono.defer(() -> incidentOf(url)
                         .flatMap(incidentId -> resourceAccess.assertIncidentAccess(actorId, incidentId).thenReturn(true))))
+                .switchIfEmpty(Mono.defer(() -> returnPhotoTrip(url)
+                        .flatMap(trip -> superAdmin ? Mono.just(true) : assertTripCrewOrFleet(actorId, trip).thenReturn(true))))
                 .then();
     }
 
@@ -82,6 +84,14 @@ public class FileAccessService {
         return accessScope.resolveLocalUserId(actorId).flatMap(localId -> localId.equals(trip.driverId())
                 ? Mono.<Void>empty()
                 : accessScope.assertFleetAccess(actorId, trip.fleetId()));
+    }
+
+    /** Photo du tableau de bord d'un retour déclaré : chauffeur du trajet et gestionnaires de sa flotte. */
+    private Mono<ProofTrip> returnPhotoTrip(String url) {
+        return db.sql("SELECT t.driver_id, t.fleet_id FROM fleet.trip_return_declarations d JOIN fleet.trips t ON t.id = d.trip_id WHERE d.dashboard_photo_url = :u LIMIT 1")
+                .bind("u", url)
+                .map(row -> new ProofTrip(row.get("driver_id", UUID.class), row.get("fleet_id", UUID.class)))
+                .one();
     }
 
     private Mono<UUID> incidentOf(String url) {

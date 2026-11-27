@@ -284,3 +284,7 @@ databaseChangeLog:
   #     décision du gestionnaire, contournement motivé (colonnes sur le trajet).
   - include:
       file: db/changelog/changes/080-trip-checklists.sql
+  # 81. Clôture du trajet en deux temps : retour déclaré par le chauffeur (RETURN_DECLARED),
+  #     validé, corrigé ou renvoyé en correction par le gestionnaire.
+  - include:
+      file: db/changelog/changes/081-trip-return-declaration.sql

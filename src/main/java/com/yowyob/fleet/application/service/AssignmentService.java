@@ -183,7 +183,7 @@ public class AssignmentService implements ManageAssignmentUseCase {
         }
         return assignmentPersistencePort.findById(id)
                 .switchIfEmpty(Mono.error(PlanningException.assignmentNotFound(id)))
-                .flatMap(assignment -> countTrips(id, "('DEPARTED', 'ARRIVED')")
+                .flatMap(assignment -> countTrips(id, "('DEPARTED', 'ARRIVED', 'RETURN_DECLARED')")
                         .zipWith(newStatus == Assignment.Status.CANCELLED
                                 ? workRules.requireReasonIfPublished(assignment.getScheduleId(), reason)
                                 : Mono.just(""))

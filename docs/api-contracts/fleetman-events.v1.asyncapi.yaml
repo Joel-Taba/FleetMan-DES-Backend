@@ -229,7 +229,8 @@ components:
         Keyed by `missionId`. An interruption or a resumption keeps the status (`previousStatus` equals
         `status`) and sets `interrupted` to true or false, with the incident id in `reason`. `reason` also
         explains a cancellation or a `MISSED` mission. `ARRIVED` can go back to `DEPARTED` when a stop is
-        added after the last delivery.
+        added after the last delivery. `RETURN_DECLARED` means the driver declared the return (odometer,
+        fuel, dashboard photo) and the manager has not validated it yet; `COMPLETED` follows the validation.
       x-fleetman-implementation: { status: published }
       traits: [{ $ref: '#/components/messageTraits/envelopeHeaders' }]
       payload:
@@ -248,8 +249,8 @@ components:
                   fleetId: { type: string, format: uuid }
                   vehicleId: { type: string, format: uuid }
                   driverId: { type: string, format: uuid }
-                  previousStatus: { type: string, enum: [SCHEDULED, DEPARTED, ARRIVED, COMPLETED, CANCELLED, MISSED] }
-                  status: { type: string, enum: [SCHEDULED, DEPARTED, ARRIVED, COMPLETED, CANCELLED, MISSED] }
+                  previousStatus: { type: string, enum: [SCHEDULED, DEPARTED, ARRIVED, RETURN_DECLARED, COMPLETED, CANCELLED, MISSED] }
+                  status: { type: string, enum: [SCHEDULED, DEPARTED, ARRIVED, RETURN_DECLARED, COMPLETED, CANCELLED, MISSED] }
                   interrupted: { type: boolean }
                   reason: { type: [string, 'null'], description: Cancellation reason or incident id for an interruption. }
                   assignmentRequestId: { type: [string, 'null'], format: uuid, description: Set when the mission comes from an assignment request. }

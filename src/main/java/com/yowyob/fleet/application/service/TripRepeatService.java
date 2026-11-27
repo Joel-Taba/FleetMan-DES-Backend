@@ -44,6 +44,13 @@ public class TripRepeatService {
     private final AccessScopeService accessScope;
     private final TripAvailabilityService availability;
     private final Clock clock;
+    /** Équipage (084) : copié dans la trame et sur chaque trajet répété ; absent des tests unitaires. */
+    private TripCrewService crew;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCrew(TripCrewService crew) {
+        this.crew = crew;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public TripRepeatService(ManageTripUseCase trips, TripRepeatStore store, AccessScopeService accessScope,
@@ -103,7 +110,50 @@ public class TripRepeatService {
 
     private Mono<TripBlueprint> blueprintOf(Trip trip) {
         TripBlueprint bp = TripBlueprint.fromTrip(trip);
-        return bp.stops().isEmpty() ? Mono.error(TripRepeatException.emptyPlan()) : Mono.just(bp);
+        if (bp.stops().isEmpty()) return Mono.error(TripRepeatException.emptyPlan());
+        if (crew == null) return Mono.just(bp);
+        // Équipiers actifs du trajet d'origine (rôle, chauffeur de la flotte ou personne externe).
+        return crew.activeMembers(trip.getId())
+                .map(m -> {
+                    Map<String, Object> member = new LinkedHashMap<>();
+                    member.put("role", m.role());
+                    member.put("driverId", m.driverId() != null ? m.driverId().toString() : null);
+                    member.put("fullName", m.fullName());
+                    member.put("phone", m.phone());
+                    return member;
+                })
+                .collectList()
+                .map(members -> {
+                    if (!members.isEmpty()) bp.extensions().put(CREW_EXTENSION, members);
+                    return bp;
+                });
+    }
+
+    /** Clé de la trame qui porte l'équipage : liste de {role, driverId, fullName, phone}. */
+    public static final String CREW_EXTENSION = "crew";
+
+    /**
+     * Ajoute à un trajet créé l'équipage de la trame. Chaque équipier passe les contrôles habituels ;
+     * un refus ne défait pas le trajet : il est rapporté (motif) pour que le gestionnaire complète.
+     */
+    private Mono<List<String>> copyCrew(TripBlueprint bp, UUID tripId, UUID actorId) {
+        Object raw = bp.extensions().get(CREW_EXTENSION);
+        if (crew == null || !(raw instanceof List<?> list) || list.isEmpty()) return Mono.just(List.of());
+        return Flux.fromIterable(list)
+                .filter(Map.class::isInstance)
+                .map(Map.class::cast)
+                .concatMap(m -> {
+                    Object driver = m.get("driverId");
+                    var cmd = new TripCrewService.AddCommand(String.valueOf(m.get("role")),
+                            driver != null ? UUID.fromString(String.valueOf(driver)) : null,
+                            m.get("fullName") != null ? String.valueOf(m.get("fullName")) : null,
+                            m.get("phone") != null ? String.valueOf(m.get("phone")) : null);
+                    String who = cmd.fullName() != null ? cmd.fullName() : "équipier";
+                    return crew.add(tripId, actorId, cmd)
+                            .then(Mono.<String>empty())
+                            .onErrorResume(e -> Mono.just(who + " non ajouté : " + e.getMessage()));
+                })
+                .collectList();
     }
 
     /**
@@ -188,8 +238,9 @@ public class TripRepeatService {
         var command = bp.toCommand(date, start.toLocalTime(), actorId, source.getFleetId(),
                 source.getVehicleId(), source.getDriverId());
         return trips.createTrip(command)
-                .map(t -> new Occurrence(start.toLocalDate(), start.toLocalTime(), "CREATED", t.getId(), t.getTripCode(),
-                        null, null))
+                .flatMap(t -> copyCrew(bp, t.getId(), actorId).map(issues -> new Occurrence(start.toLocalDate(),
+                        start.toLocalTime(), "CREATED", t.getId(), t.getTripCode(), null,
+                        issues.isEmpty() ? null : "Trajet créé ; équipage incomplet. " + String.join(" ; ", issues))))
                 .onErrorResume(DomainException.class, e -> Mono.just(refused(start, e.getBusinessCode(), e.getMessage())))
                 .onErrorResume(AccessDeniedException.class, e -> Mono.just(refused(start, "TRP_009", e.getMessage())))
                 .onErrorResume(IllegalArgumentException.class, e -> Mono.just(refused(start, null, e.getMessage())))

@@ -49,7 +49,7 @@ import java.util.UUID;
 @Slf4j
 public class IntegrationEventRecorder {
 
-    static final Set<String> MISSION_STATUSES = Set.of("SCHEDULED", "DEPARTED", "ARRIVED", "COMPLETED", "CANCELLED", "MISSED");
+    static final Set<String> MISSION_STATUSES = Set.of("SCHEDULED", "DEPARTED", "ARRIVED", "RETURN_DECLARED", "COMPLETED", "CANCELLED", "MISSED");
     static final Set<String> STOP_STATUSES = Set.of("ARRIVED", "COMPLETED", "FAILED", "SKIPPED");
     static final Set<String> VEHICLE_STATUSES = Set.of("AVAILABLE", "ON_TRIP", "MAINTENANCE", "IMMOBILIZED", "RETIRED");
 

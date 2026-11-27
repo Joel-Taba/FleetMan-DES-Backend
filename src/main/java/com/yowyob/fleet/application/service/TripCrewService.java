@@ -71,6 +71,14 @@ public class TripCrewService {
                 .flatMapMany(trip -> history ? crew.findAllByTrip(tripId) : crew.findActiveByTrip(tripId));
     }
 
+    /**
+     * Équipiers actifs d'un trajet, sans contrôle d'accès : réservé aux services qui ont déjà vérifié
+     * l'accès au trajet (trame des trajets répétés).
+     */
+    public Flux<TripCrewMember> activeMembers(UUID tripId) {
+        return crew.findActiveByTrip(tripId);
+    }
+
     /** Équipages actuels de plusieurs trajets (liste des trajets), limités aux flottes accessibles. */
     public Flux<TripCrewSummary> summary(UUID actorId, List<UUID> tripIds) {
         if (tripIds == null || tripIds.isEmpty()) return Flux.empty();

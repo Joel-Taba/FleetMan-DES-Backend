@@ -1028,8 +1028,8 @@ components:
 
     MissionStatus:
       type: string
-      description: SCHEDULED → DEPARTED → ARRIVED → COMPLETED; or CANCELLED / MISSED.
-      enum: [SCHEDULED, DEPARTED, ARRIVED, COMPLETED, CANCELLED, MISSED]
+      description: SCHEDULED → DEPARTED → ARRIVED → RETURN_DECLARED (return declared by the driver, awaiting the manager) → COMPLETED; or CANCELLED / MISSED. A manager may also go straight from DEPARTED or ARRIVED to COMPLETED.
+      enum: [SCHEDULED, DEPARTED, ARRIVED, RETURN_DECLARED, COMPLETED, CANCELLED, MISSED]
 
     Mission:
       type: object

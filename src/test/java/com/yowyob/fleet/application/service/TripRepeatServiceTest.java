@@ -61,6 +61,40 @@ class TripRepeatServiceTest {
     }
 
     @Test
+    @DisplayName("Répéter : l'équipage du trajet d'origine est recopié ; un équipier refusé ne défait pas le trajet")
+    void repeatCopiesCrew() {
+        TripCrewService crew = Reactive.mock(TripCrewService.class);
+        service.setCrew(crew);
+        UUID coDriver = UUID.randomUUID();
+        var co = new com.yowyob.fleet.domain.model.TripCrewMember(UUID.randomUUID(), source.getId(), "CO_DRIVER",
+                coDriver, "Paul Co", null, actor, null, null, null, null);
+        var ext = new com.yowyob.fleet.domain.model.TripCrewMember(UUID.randomUUID(), source.getId(), "ASSISTANT",
+                null, "Aide Externe", "+237 600000000", actor, null, null, null, null);
+        when(crew.activeMembers(source.getId())).thenReturn(Flux.just(co, ext));
+        Trip first = created("TRJ-1");
+        when(trips.createTrip(any())).thenReturn(Mono.just(first));
+        when(crew.add(eq(first.getId()), eq(actor), any()))
+                .thenReturn(Mono.empty())
+                .thenReturn(Mono.error(new IllegalStateException("occupé")));
+
+        var cmd = new TripRepeatService.RepeatCommand(List.of(LocalDate.of(2026, 12, 1)), null, null, null, null, null, true);
+        StepVerifier.create(service.repeat(source.getId(), actor, cmd))
+                .assertNext(report -> {
+                    assertThat(report.created()).isEqualTo(1);
+                    assertThat(report.occurrences().get(0).outcome()).isEqualTo("CREATED");
+                    assertThat(report.occurrences().get(0).reason()).contains("Aide Externe").contains("occupé");
+                })
+                .verifyComplete();
+
+        ArgumentCaptor<TripCrewService.AddCommand> added = ArgumentCaptor.forClass(TripCrewService.AddCommand.class);
+        verify(crew, times(2)).add(eq(first.getId()), eq(actor), added.capture());
+        assertThat(added.getAllValues().get(0).driverId()).isEqualTo(coDriver);
+        assertThat(added.getAllValues().get(0).role()).isEqualTo("CO_DRIVER");
+        assertThat(added.getAllValues().get(1).driverId()).isNull();
+        assertThat(added.getAllValues().get(1).phone()).isEqualTo("+237 600000000");
+    }
+
+    @Test
     @DisplayName("Répéter : chaque date est créée séparément ; un refus n'empêche pas les autres")
     void repeatReportsEachDate() {
         when(trips.createTrip(any()))

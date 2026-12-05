@@ -31,9 +31,10 @@ import java.util.UUID;
  * Attelage d'une remorque au trajet.
  *
  * Une remorque ne roule jamais seule : elle est attelée au véhicule du trajet, qui doit être un camion
- * ou un tracteur routier. Le gestionnaire attelle ou dételle la remorque tant que le trajet est planifié.
+ * ou un tracteur routier (un pickup pour une remorque légère). Le gestionnaire attelle ou dételle la remorque tant que le trajet est planifié.
  * La remorque passe les mêmes contrôles qu'un véhicule (flotte, état, pièces à jour, créneau libre) et
- * le chauffeur principal comme le second chauffeur doivent avoir le permis E. La remorque part et revient
+ * le chauffeur principal comme le second chauffeur doivent avoir le permis de la remorque (E, ou B
+ * pour une remorque légère). La remorque part et revient
  * avec le trajet (ON_TRIP au départ, AVAILABLE au retour ou à l'annulation).
  *
  * Les méthodes « hook » sont appelées par TripService (création, modification, départ, retour).
@@ -137,7 +138,8 @@ public class TripCouplingService {
         if (trip.getTrailerId() == null) return Mono.empty();
         return vehicles.findById(trip.getTrailerId())
                 .flatMap(trailer -> check(trip, trailer, nextVehicleId, nextDriverId, start, end)
-                        .onErrorMap(e -> e instanceof TripCouplingException c && "CPL_1004".equals(c.getBusinessCode()),
+                        .onErrorMap(e -> e instanceof TripCouplingException c
+                                        && ("CPL_1004".equals(c.getBusinessCode()) || "CPL_1012".equals(c.getBusinessCode())),
                                 e -> TripCouplingException.newVehicleCannotTow()));
     }
 
@@ -205,6 +207,9 @@ public class TripCouplingService {
                     if (!TripCouplingRules.canTow(towing.getCode())) {
                         return Mono.<Void>error(TripCouplingException.cannotTow(
                                 towing.getLabel() != null ? towing.getLabel() : "type inconnu"));
+                    }
+                    if (!TripCouplingRules.canTow(towing.getCode(), t.getT1())) {
+                        return Mono.<Void>error(TripCouplingException.lightTrailerOnly());
                     }
                     if (!Objects.equals(trailer.getFleetId(), trip.getFleetId())) {
                         return Mono.<Void>error(TripCouplingException.otherFleet());
@@ -295,7 +300,7 @@ public class TripCouplingService {
     private Flux<VehicleLocalEntity> trailersOfFleet(UUID fleetId) {
         return db.sql("""
                         SELECT v.id FROM fleet.vehicles v JOIN fleet.vehicle_types vt ON vt.id = v.vehicle_type_id
-                        WHERE v.fleet_id = :fleet AND v.deleted_at IS NULL AND UPPER(vt.code) = 'TRAILER'
+                        WHERE v.fleet_id = :fleet AND v.deleted_at IS NULL AND UPPER(vt.code) IN ('TRAILER', 'LIGHT_TRAILER')
                           AND (v.status IS NULL OR v.status <> 'RETIRED')
                         ORDER BY v.license_plate
                         """)

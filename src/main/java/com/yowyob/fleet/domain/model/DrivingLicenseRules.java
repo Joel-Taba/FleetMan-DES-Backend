@@ -19,7 +19,7 @@ public final class DrivingLicenseRules {
             Map.entry("PICKUP", "B"), Map.entry("VAN", "B"),
             Map.entry("TRUCK", "C"), Map.entry("TRACTOR", "C"),
             Map.entry("BUS", "D"), Map.entry("MINIBUS", "D"),
-            Map.entry("TRAILER", "E"));
+            Map.entry("TRAILER", "E"), Map.entry("LIGHT_TRAILER", "B"));
 
     private DrivingLicenseRules() {
     }

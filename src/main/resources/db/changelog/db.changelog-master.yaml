@@ -300,3 +300,6 @@ databaseChangeLog:
   # 85. Attelage d'une remorque au trajet (trips.trailer_id) et remorque contrôlée par la check-list.
   - include:
       file: db/changelog/changes/085-trip-trailer-coupling.sql
+  # 86. Type « Remorque légère » (permis B), tractable par un pickup.
+  - include:
+      file: db/changelog/changes/086-light-trailer-type.sql

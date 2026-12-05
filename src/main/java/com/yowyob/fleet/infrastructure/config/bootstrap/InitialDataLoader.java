@@ -83,6 +83,7 @@ public class InitialDataLoader implements CommandLineRunner {
                 new VehicleTypeRequest("PICKUP", "Pickup", "4x4 utilitaire"),
                 new VehicleTypeRequest("TRACTOR", "Tracteur", "Agriculture"),
                 new VehicleTypeRequest("TRAILER", "Remorque", "Logistique"),
+                new VehicleTypeRequest("LIGHT_TRAILER", "Remorque légère", "Petite remorque, tractable par un pickup"),
                 new VehicleTypeRequest("SUV", "SUV", "Sport Utility Vehicle"),
                 new VehicleTypeRequest("COUPE", "Coupé", "Sportive")
             ).flatMap(vehicleTypeService::createType).then();

@@ -76,7 +76,8 @@ class InitialDataLoaderTest {
         when(auth.registerInRemote(any())).thenReturn(Mono.empty());
         loader(false).run();
 
-        verify(types, times(10)).createType(any());
+        // 11 types de véhicules (dont la remorque légère), 10 entrées pour les autres catalogues.
+        verify(types, times(11)).createType(any());
         for (ReactiveCrudRepository repo : repos) {
             verify(repo, times(10)).save(any());
         }

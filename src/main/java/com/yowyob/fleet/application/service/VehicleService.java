@@ -276,7 +276,7 @@ public class VehicleService implements ManageVehicleUseCase {
      */
     static void validateSpecs(String typeCode, String fuelType, Double tank, Integer seats,
                               Double consumption, Integer year) {
-        boolean trailer = "TRAILER".equalsIgnoreCase(typeCode);
+        boolean trailer = com.yowyob.fleet.domain.model.TripCouplingRules.isTrailer(typeCode);
         if (!trailer && fuelType == null) {
             throw VehicleException.invalidSpecs("le type de carburant est obligatoire (diesel, essence, hybride, électrique ou GPL)");
         }

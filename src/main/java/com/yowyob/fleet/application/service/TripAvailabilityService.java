@@ -177,7 +177,7 @@ public class TripAvailabilityService {
                 LEFT JOIN fleet.vehicle_types vt ON vt.id = v.vehicle_type_id
                 WHERE v.deleted_at IS NULL AND %s
                   -- Une remorque ne roule pas seule : elle s'attelle au trajet, elle n'en est pas le véhicule.
-                  AND (vt.code IS NULL OR UPPER(vt.code) <> 'TRAILER')
+                  AND (vt.code IS NULL OR UPPER(vt.code) NOT IN ('TRAILER', 'LIGHT_TRAILER'))
                 ORDER BY v.license_plate
                 """.formatted(scope(fleetId))).bind("actor", actor);
         if (fleetId != null) spec = spec.bind("fleet", fleetId);

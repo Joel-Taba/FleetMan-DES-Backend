@@ -197,4 +197,24 @@ class TripCouplingServiceTest {
         assertThat(t.getTrailerId()).isNull();
         assertThat(db.ran("UPDATE fleet.trips SET trailer_id")).isTrue();
     }
+
+    @Test
+    @DisplayName("A pickup gets a light trailer, but not a heavy one; leaving the pickup for a van is refused")
+    void pickup() {
+        TripEntity t = trip(vehicle("PICKUP", "LT-20"));
+        StepVerifier.create(service.attach(t.getId(), manager, vehicle("TRAILER", "RM-20")))
+                .expectErrorMatches(e -> code(e).equals("CPL_1012")).verify();
+        UUID light = vehicle("LIGHT_TRAILER", "RL-21");
+        StepVerifier.create(service.attach(t.getId(), manager, light))
+                .assertNext(v -> assertThat(v.trailer().plate()).isEqualTo("RL-21"))
+                .verifyComplete();
+        StepVerifier.create(service.assertCanBeTripVehicle(light)).expectErrorMatches(e -> code(e).equals("CPL_1001")).verify();
+        // Camion à la place du pickup : la remorque légère suit ; pickup avec une remorque lourde : refusé.
+        StepVerifier.create(service.beforeChange(t, vehicle("TRUCK", "LT-22"), driver,
+                t.getStartDate().atTime(8, 0), t.getScheduledReturnDatetime())).verifyComplete();
+        t.setTrailerId(vehicle("TRAILER", "RM-23"));
+        StepVerifier.create(service.beforeChange(t, vehicle("PICKUP", "LT-24"), driver,
+                        t.getStartDate().atTime(8, 0), t.getScheduledReturnDatetime()))
+                .expectErrorMatches(e -> code(e).equals("CPL_1009")).verify();
+    }
 }

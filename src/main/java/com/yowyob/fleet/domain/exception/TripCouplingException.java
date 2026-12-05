@@ -25,7 +25,8 @@ public class TripCouplingException extends DomainException {
 
     public static TripCouplingException cannotTow(String vehicleTypeLabel) {
         return new TripCouplingException("Ce véhicule (" + vehicleTypeLabel + ") ne peut pas tracter de remorque : "
-                + "seuls un camion ou un tracteur routier le peuvent.", HttpStatus.UNPROCESSABLE_ENTITY, "CPL_1004");
+                + "seuls un camion, un tracteur routier ou un pickup (remorque légère) le peuvent.",
+                HttpStatus.UNPROCESSABLE_ENTITY, "CPL_1004");
     }
 
     public static TripCouplingException otherFleet() {
@@ -50,12 +51,17 @@ public class TripCouplingException extends DomainException {
 
     public static TripCouplingException newVehicleCannotTow() {
         return new TripCouplingException("Le nouveau véhicule ne peut pas tracter la remorque attelée : "
-                + "dételez d'abord la remorque, ou choisissez un camion ou un tracteur routier.",
+                + "dételez d'abord la remorque, ou choisissez un véhicule qui peut la tracter.",
                 HttpStatus.CONFLICT, "CPL_1009");
     }
 
     public static TripCouplingException trailerNotFound() {
         return new TripCouplingException("Remorque introuvable.", HttpStatus.NOT_FOUND, "CPL_1010");
+    }
+
+    public static TripCouplingException lightTrailerOnly() {
+        return new TripCouplingException("Un pickup ne tracte qu'une remorque légère : pour cette remorque, "
+                + "choisissez un camion ou un tracteur routier.", HttpStatus.UNPROCESSABLE_ENTITY, "CPL_1012");
     }
 
     public static TripCouplingException trailerOccupied() {

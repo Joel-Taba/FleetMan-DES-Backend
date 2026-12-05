@@ -72,6 +72,18 @@ public class TripService implements ManageTripUseCase {
         return crewHooks == null ? Mono.empty() : Mono.defer(() -> call.apply(crewHooks));
     }
 
+    /** Attelage d'une remorque (085) : contrôles et statut de la remorque ; absent des tests unitaires. */
+    private TripCouplingService couplingService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCouplingService(TripCouplingService couplingService) {
+        this.couplingService = couplingService;
+    }
+
+    private Mono<Void> coupling(java.util.function.Function<TripCouplingService, Mono<Void>> call) {
+        return couplingService == null ? Mono.empty() : Mono.defer(() -> call.apply(couplingService));
+    }
+
     // ── Création d'un trajet (Manager) ────────────────────────────────────────
 
     @Override
@@ -153,6 +165,8 @@ public class TripService implements ManageTripUseCase {
             // planifier plusieurs trajets successifs pour le même véhicule. Il passe ON_TRIP
             // au départ réel (startTrip).
             return accessScope.assertTripFleetAccess(cmd.managerId(), fleetId)
+                // Une remorque ne roule pas seule : elle s'attelle à un camion ou un tracteur.
+                .then(coupling(c -> c.assertCanBeTripVehicle(cmd.vehicleId())))
                 .then(availability.assertFleetOperable(fleetId))
                 .then(availability.assertDriverEngageable(cmd.managerId(), driver, TripException::driverInactive))
                 .then(availability.assertCrewQualified(cmd.driverId(), cmd.vehicleId(), slotStart, slotEnd))
@@ -263,6 +277,7 @@ public class TripService implements ManageTripUseCase {
                             .then(availability.assertTripSlotFree(
                                 trip.getVehicleId(), trip.getDriverId(), now, actualEnd, tripId))
                             .then(crew(h -> h.beforeDeparture(trip, managerId, now, actualEnd)))
+                            .then(coupling(c -> c.beforeDeparture(trip, now, actualEnd)))
                             .then(Mono.defer(() -> {
                                 String vehicleBefore = vehicle.getStatus();
                                 trip.setStatus("DEPARTED");
@@ -278,6 +293,8 @@ public class TripService implements ManageTripUseCase {
 
                                 return vehicleRepository
                                     .save(vehicle)
+                                    // La remorque attelée part avec le trajet.
+                                    .then(coupling(c -> c.departed(trip)))
                                     .then(linkDriverVehicleIfFree(trip.getDriverId(), trip.getVehicleId()))
                                     .flatMap(linked -> {
                                         trip.setDriverVehicleLinked(linked);
@@ -474,7 +491,8 @@ public class TripService implements ManageTripUseCase {
                     trip.setNew(false);
 
                     // Libérer véhicule
-                    Mono<Void> vehicleFree = releaseVehicle(trip.getVehicleId(), trip.getId());
+                    Mono<Void> vehicleFree = releaseVehicle(trip.getVehicleId(), trip.getId())
+                        .then(coupling(c -> c.released(trip)));
 
                     // Mise à jour odomètre : l'index km de retour EST le relevé du compteur
                     // (doc §7.6 « vehicle.currentKm = returnKmIndex »). Y ajouter la distance
@@ -627,7 +645,7 @@ public class TripService implements ManageTripUseCase {
                 trip.setNew(false);
 
                 Mono<Void> freeVehicle = wasInProgress
-                    ? releaseVehicle(trip.getVehicleId(), trip.getId())
+                    ? releaseVehicle(trip.getVehicleId(), trip.getId()).then(coupling(c -> c.released(trip)))
                     : Mono.empty();
 
                 Mono<Void> unlinkPair = wasLinked
@@ -847,10 +865,12 @@ public class TripService implements ManageTripUseCase {
                 });
 
         return driverCheck
+            .then(vehicleChanged ? coupling(c -> c.assertCanBeTripVehicle(nextVehicleId)) : Mono.<Void>empty())
             .then(vehicleCheck)
             .then(availability.assertCrewQualified(nextDriverId, nextVehicleId, start, end))
             .then(availability.assertTripSlotFree(nextVehicleId, nextDriverId, start, end, trip.getId()))
             .then(crew(h -> h.beforeChange(trip, actorId, nextVehicleId, nextDriverId, start, end)))
+            .then(coupling(c -> c.beforeChange(trip, nextVehicleId, nextDriverId, start, end)))
             .then(inProgress
                 ? switchInProgressResources(trip, nextVehicleId, nextDriverId)
                 : Mono.<Void>empty())
@@ -1082,6 +1102,14 @@ public class TripService implements ManageTripUseCase {
             .flatMapMany(tripRepository::findAllByDriverId)
             .transform(this::loadTripsWithDetails)
             .flatMap(this::withVehiclePlate);
+    }
+
+    /** Plaque de la remorque attelée, pour l'afficher avec le trajet. */
+    private Mono<Trip> withTrailerPlate(Trip trip) {
+        if (trip.getTrailerId() == null) return Mono.just(trip);
+        return vehicleRepository.findById(trip.getTrailerId())
+            .doOnNext(v -> trip.setTrailerPlate(v.getLicensePlate()))
+            .thenReturn(trip);
     }
 
     private Mono<Trip> withVehiclePlate(Trip trip) {
@@ -1317,7 +1345,7 @@ public class TripService implements ManageTripUseCase {
                 Trip trip = mapToDomain(entity, t.getT1());
                 trip.setStops(t.getT2());
                 return trip;
-            })
+            }).flatMap(this::withTrailerPlate)
         );
     }
 
@@ -1393,6 +1421,7 @@ public class TripService implements ManageTripUseCase {
         trip.setDestination(e.getDestinationLocation(), e.getDestinationLat(), e.getDestinationLng());
         trip.setArrival(e.getArrivedAt(), e.getArrivalLocation(), e.getArrivalNotes());
         trip.setAssignmentId(e.getAssignmentId());
+        trip.setTrailerId(e.getTrailerId());
         return trip;
     }
 }

@@ -41,6 +41,8 @@ class TripChecklistServiceTest {
     TripChecklistR2dbcRepository checklistRepo = Reactive.mock(TripChecklistR2dbcRepository.class);
     TripChecklistItemR2dbcRepository itemRepo = Reactive.mock(TripChecklistItemR2dbcRepository.class);
     VehicleLocalR2dbcRepository vehicleRepo = Reactive.mock(VehicleLocalR2dbcRepository.class);
+    com.yowyob.fleet.infrastructure.adapters.outbound.persistence.repository.VehicleTypeR2dbcRepository typeRepo =
+            Reactive.mock(com.yowyob.fleet.infrastructure.adapters.outbound.persistence.repository.VehicleTypeR2dbcRepository.class);
     VehiclePersistencePort vehiclePersistence = Reactive.mock(VehiclePersistencePort.class);
     AccessScopeService accessScope = Reactive.mock(AccessScopeService.class);
     TripChecklistNotifier notifier = Reactive.mock(TripChecklistNotifier.class);
@@ -60,7 +62,7 @@ class TripChecklistServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new TripChecklistService(tripRepo, checklistRepo, itemRepo, vehicleRepo, vehiclePersistence,
+        service = new TripChecklistService(tripRepo, checklistRepo, itemRepo, vehicleRepo, typeRepo, vehiclePersistence,
                 accessScope, db.client, notifier, events);
         when(tripRepo.findById(any(UUID.class))).thenAnswer(inv -> Mono.justOrEmpty(trips.get(inv.<UUID>getArgument(0))));
         when(tripRepo.findAllById(anyIterable())).thenAnswer(inv -> {

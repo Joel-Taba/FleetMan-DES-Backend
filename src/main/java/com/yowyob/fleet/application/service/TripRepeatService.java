@@ -119,6 +119,13 @@ public class TripRepeatService {
     private Mono<TripBlueprint> blueprintOf(Trip trip) {
         TripBlueprint bp = TripBlueprint.fromTrip(trip);
         if (bp.stops().isEmpty()) return Mono.error(TripRepeatException.emptyPlan());
+        // Remorque attelée au trajet d'origine (085) : reprise sur les copies.
+        if (trip.getTrailerId() != null) {
+            Map<String, Object> trailer = new LinkedHashMap<>();
+            trailer.put("trailerId", trip.getTrailerId().toString());
+            trailer.put("plate", trip.getTrailerPlate());
+            bp.extensions().put(TRAILER_EXTENSION, trailer);
+        }
         if (crew == null) return Mono.just(bp);
         // Équipiers actifs du trajet d'origine (rôle, chauffeur de la flotte ou personne externe).
         return crew.activeMembers(trip.getId())
@@ -139,6 +146,33 @@ public class TripRepeatService {
 
     /** Clé de la trame qui porte l'équipage : liste de {role, driverId, fullName, phone}. */
     public static final String CREW_EXTENSION = "crew";
+
+    /** Clé de la trame qui porte la remorque attelée : {trailerId, plate}. */
+    public static final String TRAILER_EXTENSION = "trailer";
+
+    /** Attelage (085) : injecté à part, absent des tests unitaires. */
+    private TripCouplingService coupling;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCoupling(TripCouplingService coupling) {
+        this.coupling = coupling;
+    }
+
+    /** Attelle au trajet créé la remorque de la trame ; un refus est rapporté sans défaire le trajet. */
+    private Mono<List<String>> copyTrailer(TripBlueprint bp, UUID tripId, UUID actorId) {
+        Object raw = bp.extensions().get(TRAILER_EXTENSION);
+        if (coupling == null || !(raw instanceof Map<?, ?> m) || m.get("trailerId") == null) return Mono.just(List.of());
+        UUID trailerId;
+        try {
+            trailerId = UUID.fromString(String.valueOf(m.get("trailerId")));
+        } catch (IllegalArgumentException e) {
+            return Mono.just(List.of());
+        }
+        String plate = m.get("plate") != null ? String.valueOf(m.get("plate")) : "remorque";
+        return coupling.attach(tripId, actorId, trailerId)
+                .then(Mono.just(List.<String>of()))
+                .onErrorResume(e -> Mono.just(List.of(plate + " non attelée : " + e.getMessage())));
+    }
 
     /**
      * Ajoute à un trajet créé l'équipage de la trame. Chaque équipier passe les contrôles habituels ;
@@ -294,9 +328,10 @@ public class TripRepeatService {
                 source.getVehicleId(), source.getDriverId());
         return trips.createTrip(command)
                 .flatMap(t -> copyCrew(bp, t.getId(), actorId, (d, r) -> crewAdded.accept(d, r, t.getId()))
-                        .map(issues -> new Occurrence(start.toLocalDate(),
+                        .zipWith(copyTrailer(bp, t.getId(), actorId))
+                        .map(z -> new Occurrence(start.toLocalDate(),
                         start.toLocalTime(), "CREATED", t.getId(), t.getTripCode(), null,
-                        issues.isEmpty() ? null : "Trajet créé ; équipage incomplet. " + String.join(" ; ", issues))))
+                        issues(z.getT1(), z.getT2()))))
                 .onErrorResume(DomainException.class, e -> Mono.just(refused(start, e.getBusinessCode(), e.getMessage())))
                 .onErrorResume(AccessDeniedException.class, e -> Mono.just(refused(start, "TRP_009", e.getMessage())))
                 .onErrorResume(IllegalArgumentException.class, e -> Mono.just(refused(start, null, e.getMessage())))
@@ -307,6 +342,14 @@ public class TripRepeatService {
                 })
                 // Réponse vide de createTrip : jamais silencieuse dans le rapport.
                 .defaultIfEmpty(refused(start, null, "Trajet non créé."));
+    }
+
+    /** Motif d'un trajet créé incomplet (équipage, remorque), nul s'il est complet. */
+    private static String issues(List<String> crewIssues, List<String> trailerIssues) {
+        List<String> parts = new java.util.ArrayList<>();
+        if (!crewIssues.isEmpty()) parts.add("équipage incomplet. " + String.join(" ; ", crewIssues));
+        if (!trailerIssues.isEmpty()) parts.add("remorque non attelée. " + String.join(" ; ", trailerIssues));
+        return parts.isEmpty() ? null : "Trajet créé ; " + String.join(" ; ", parts);
     }
 
     private static Occurrence refused(LocalDateTime start, String code, String reason) {

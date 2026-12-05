@@ -106,4 +106,68 @@ class TripChecklistRulesTest {
         assertThatThrownBy(() -> TripChecklistRules.requireReason(" a ")).isInstanceOf(TripChecklistException.class);
         assertThat(TripChecklistRules.requireReason("  Pneu changé  ")).isEqualTo("Pneu changé");
     }
+
+    private static List<Answer> okFor(List<TripChecklistRules.Item> items) {
+        return items.stream().map(it -> new Answer(it.code(), "OK", null, null, null)).toList();
+    }
+
+    private static List<String> codes(List<TripChecklistRules.Item> items) {
+        return items.stream().map(TripChecklistRules.Item::code).toList();
+    }
+
+    @Test
+    @DisplayName("Each vehicle family gets its own list: motorcycle, bus, heavy, light by default")
+    void listsByVehicleType() {
+        assertThat(TripChecklistRules.profileOf("bike")).isEqualTo(TripChecklistRules.Profile.MOTORCYCLE);
+        assertThat(TripChecklistRules.profileOf("BUS")).isEqualTo(TripChecklistRules.Profile.BUS);
+        assertThat(TripChecklistRules.profileOf("TRACTOR")).isEqualTo(TripChecklistRules.Profile.HEAVY);
+        assertThat(TripChecklistRules.profileOf(null)).isEqualTo(TripChecklistRules.Profile.LIGHT);
+        assertThat(TripChecklistRules.itemsFor("SUV", false)).isEqualTo(TripChecklistRules.ITEMS);
+
+        List<String> moto = codes(TripChecklistRules.itemsFor("BIKE", false));
+        assertThat(moto).contains("HELMETS", "CHAIN", "HORN", "MIRRORS")
+                .doesNotContain("WIPERS_MIRRORS", "SPARE_WHEEL_TOOLS", "SAFETY_KIT", "FLUIDS");
+        assertThat(codes(TripChecklistRules.itemsFor("BUS", false)))
+                .contains("PASSENGER_DOORS", "EMERGENCY_EXITS", "SEATS_BELTS", "LUGGAGE_SECURED").doesNotContain("LOAD_SECURED");
+        assertThat(codes(TripChecklistRules.itemsFor("TRUCK", false))).contains("TACHOGRAPH", "CARGO_BODY", "LOAD_SECURED");
+        assertThat(TripChecklistRules.itemsFor("TRUCK", false)).noneMatch(it -> "TRAILER".equals(it.target()));
+    }
+
+    @Test
+    @DisplayName("An attached trailer adds its own points, targeted at the trailer")
+    void trailerPoints() {
+        List<TripChecklistRules.Item> items = TripChecklistRules.itemsFor("TRACTOR", true);
+        assertThat(codes(items)).contains("COUPLING", "TRAILER_BRAKES", "TRAILER_LOAD");
+        assertThat(TripChecklistRules.isTrailerItem("COUPLING")).isTrue();
+        assertThat(TripChecklistRules.isTrailerItem("BRAKES")).isFalse();
+        assertThat(TripChecklistRules.evaluate(items, okFor(items)).result()).isEqualTo("OK");
+    }
+
+    @Test
+    @DisplayName("Answers must match the vehicle's own list: a motorcycle is not asked about wipers")
+    void answersMatchTheVehicle() {
+        List<TripChecklistRules.Item> moto = TripChecklistRules.itemsFor("BIKE", false);
+        assertThat(TripChecklistRules.evaluate(moto, okFor(moto)).answers()).hasSize(moto.size());
+        List<Answer> withWipers = new ArrayList<>(okFor(moto));
+        withWipers.add(new Answer("WIPERS_MIRRORS", "OK", null, null, null));
+        assertThat(codeOf(() -> TripChecklistRules.evaluate(moto, withWipers))).isEqualTo("CHK_503");
+        // La liste d'un véhicule léger n'est pas complète pour un camion avec remorque.
+        List<TripChecklistRules.Item> rig = TripChecklistRules.itemsFor("TRUCK", true);
+        assertThat(codeOf(() -> TripChecklistRules.evaluate(rig, allOk()))).isEqualTo("CHK_503");
+        // Une caisse ou une bâche peut être sans objet (tracteur seul).
+        List<Answer> tractor = new ArrayList<>(okFor(TripChecklistRules.itemsFor("TRACTOR", false)));
+        tractor.replaceAll(a -> a.itemCode().equals("CARGO_BODY") ? new Answer("CARGO_BODY", "NOT_APPLICABLE", null, null, null) : a);
+        assertThat(TripChecklistRules.evaluate(TripChecklistRules.itemsFor("TRACTOR", false), tractor).result()).isEqualTo("OK");
+    }
+
+    @Test
+    @DisplayName("A checklist done with another trailer, or before the trailer was attached, no longer counts")
+    void trailerChangeOutdatesTheChecklist() {
+        UUID v = UUID.randomUUID();
+        UUID trailer = UUID.randomUUID();
+        assertThat(TripChecklistRules.verdict(v, trailer, v, trailer, "OK", null, false).state()).isEqualTo(State.OK);
+        assertThat(TripChecklistRules.verdict(v, trailer, v, null, "OK", null, false).state()).isEqualTo(State.OUTDATED);
+        assertThat(TripChecklistRules.verdict(v, null, v, trailer, "OK", null, false).state()).isEqualTo(State.OUTDATED);
+        assertThat(TripChecklistRules.verdict(v, trailer, v, UUID.randomUUID(), "OK", null, false).state()).isEqualTo(State.OUTDATED);
+    }
 }

@@ -98,7 +98,9 @@ public interface TripR2dbcRepository
                                                       LocalDateTime now, UUID excludeTripId);
 
     /** Un trajet est-il physiquement en cours (départ enregistré, retour non enregistré) pour ce véhicule ? */
-    @Query("SELECT COUNT(*) > 0 FROM fleet.trips t WHERE t.vehicle_id = :vehicleId AND t.deleted_at IS NULL "
+    /** Une remorque attelée (trailer_id) compte comme véhicule du trajet. */
+    @Query("SELECT COUNT(*) > 0 FROM fleet.trips t WHERE (t.vehicle_id = :vehicleId OR t.trailer_id = :vehicleId) "
+            + "AND t.deleted_at IS NULL "
             + "AND t.status IN ('DEPARTED', 'ARRIVED') AND (:excludeTripId IS NULL OR t.id <> :excludeTripId)")
     Mono<Boolean> existsInProgressTripForVehicle(UUID vehicleId, UUID excludeTripId);
 
@@ -130,8 +132,9 @@ public interface TripR2dbcRepository
         UUID excludeTripId
     );
 
+    /** Trajet non terminé du véhicule, ou qui l'attelle comme remorque. */
     @Query(
-        "SELECT COUNT(*) > 0 FROM fleet.trips WHERE vehicle_id = :vehicleId " +
+        "SELECT COUNT(*) > 0 FROM fleet.trips WHERE (vehicle_id = :vehicleId OR trailer_id = :vehicleId) " +
             "AND status IN ('SCHEDULED', 'DEPARTED', 'ARRIVED')"
     )
     Mono<Boolean> existsActiveTripForVehicle(UUID vehicleId);

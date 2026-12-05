@@ -59,6 +59,14 @@ public class TripClosureService {
     static final String MANAGER_RETURN_REASON = "Retour enregistré par le gestionnaire.";
 
     private final TripR2dbcRepository trips;
+
+    /** Attelage (085) : la remorque est libérée avec le véhicule ; absent des tests unitaires. */
+    private TripCouplingService coupling;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCoupling(TripCouplingService coupling) {
+        this.coupling = coupling;
+    }
     private final TripDetailR2dbcRepository details;
     private final VehicleLocalR2dbcRepository vehicles;
     private final OperationalParameterR2dbcRepository operational;
@@ -173,6 +181,7 @@ public class TripClosureService {
                 Mono<Void> release = first
                     ? stops.closeRemaining(trip.getId())
                         .then(releaseVehicle(trip.getVehicleId(), trip.getId()))
+                        .then(coupling != null ? coupling.released(trip) : Mono.<Void>empty())
                         .then(linked ? unlink(trip.getDriverId(), trip.getVehicleId()) : Mono.<Void>empty())
                     : Mono.empty();
                 return applyDetailReturns(trip.getId(), returns)

@@ -180,6 +180,10 @@ public class TripEntity implements Persistable<UUID> {
     @Column("assignment_id")
     private UUID assignmentId;
 
+    /** Remorque attelée au véhicule du trajet (085), nulle sans remorque. */
+    @Column("trailer_id")
+    private UUID trailerId;
+
     @Transient
     private boolean isNew = false;
 

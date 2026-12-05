@@ -44,9 +44,13 @@ public class TripChecklistController {
 
     @GetMapping("/checklist-items")
     @PreAuthorize(CREW)
-    @Operation(summary = "Points standard de la check-list avant départ (codes fixes, libellés français)")
-    public Flux<TripChecklistRules.Item> catalog() {
-        return Flux.fromIterable(TripChecklistRules.ITEMS);
+    @Operation(summary = "Points de la check-list avant départ (codes fixes, libellés français)",
+            description = "vehicleType : code du type de véhicule (BIKE, BUS, TRUCK…), véhicule léger par défaut ; "
+                    + "withTrailer : ajoute les points de la remorque attelée. La liste d'un trajet précis est aussi "
+                    + "renvoyée par GET /trips/{tripId}/checklist (expectedItems).")
+    public Flux<TripChecklistRules.Item> catalog(@RequestParam(required = false) String vehicleType,
+                                                 @RequestParam(defaultValue = "false") boolean withTrailer) {
+        return Flux.fromIterable(TripChecklistRules.itemsFor(vehicleType, withTrailer));
     }
 
     @GetMapping("/checklist-states")

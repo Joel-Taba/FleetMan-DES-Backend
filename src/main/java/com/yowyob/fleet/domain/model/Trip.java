@@ -446,4 +446,12 @@ public class Trip {
     private String vehiclePlate;
     public String getVehiclePlate() { return vehiclePlate; }
     public void setVehiclePlate(String vehiclePlate) { this.vehiclePlate = vehiclePlate; }
+
+    /** Remorque attelée au véhicule du trajet (nulle sans remorque) et sa plaque. */
+    private UUID trailerId;
+    private String trailerPlate;
+    public UUID getTrailerId() { return trailerId; }
+    public void setTrailerId(UUID trailerId) { this.trailerId = trailerId; }
+    public String getTrailerPlate() { return trailerPlate; }
+    public void setTrailerPlate(String trailerPlate) { this.trailerPlate = trailerPlate; }
 }

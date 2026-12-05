@@ -16,6 +16,7 @@ import com.yowyob.fleet.infrastructure.adapters.outbound.persistence.repository.
 import com.yowyob.fleet.infrastructure.adapters.outbound.persistence.repository.TripChecklistR2dbcRepository;
 import com.yowyob.fleet.infrastructure.adapters.outbound.persistence.repository.TripR2dbcRepository;
 import com.yowyob.fleet.infrastructure.adapters.outbound.persistence.repository.VehicleLocalR2dbcRepository;
+import com.yowyob.fleet.infrastructure.adapters.outbound.persistence.repository.VehicleTypeR2dbcRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Service;
@@ -54,7 +55,7 @@ public class TripChecklistService {
 
     public record ItemView(String itemCode, String label, String status, String severity, String comment, String photoUrl) {}
 
-    public record ChecklistView(UUID id, UUID vehicleId, boolean valid, UUID filledBy, String filledByRole,
+    public record ChecklistView(UUID id, UUID vehicleId, UUID trailerId, boolean valid, UUID filledBy, String filledByRole,
                                 LocalDateTime filledAt, String result, String decision, UUID decidedBy,
                                 LocalDateTime decidedAt, String decisionReason, List<ItemView> items) {}
 
@@ -63,7 +64,9 @@ public class TripChecklistService {
     /** Tout ce qu'il faut pour afficher la carte : état, départ permis, motif du blocage, check-list, contournement. */
     public record TripChecklistView(UUID tripId, String tripStatus, UUID tripVehicleId, LocalDateTime opensAt,
                                     boolean canFill, String state, boolean departureAllowed, String blockReason,
-                                    String blockCode, WaiverView waiver, ChecklistView checklist) {}
+                                    String blockCode, WaiverView waiver, ChecklistView checklist,
+                                    UUID tripTrailerId, String vehicleTypeCode,
+                                    List<TripChecklistRules.Item> expectedItems) {}
 
     /** Indicateur de la liste des trajets. */
     public record StateSummary(UUID tripId, String state, boolean departureAllowed) {}
@@ -72,6 +75,8 @@ public class TripChecklistService {
     private final TripChecklistR2dbcRepository checklists;
     private final TripChecklistItemR2dbcRepository items;
     private final VehicleLocalR2dbcRepository vehicles;
+    /** Type du véhicule : fixe la liste des points (moto, bus, poids lourd, léger). */
+    private final VehicleTypeR2dbcRepository types;
     private final VehiclePersistencePort vehiclePersistence;
     private final AccessScopeService accessScope;
     private final DatabaseClient db;
@@ -127,7 +132,10 @@ public class TripChecklistService {
 
     @Transactional
     public Mono<TripChecklistView> submit(UUID tripId, UUID actorId, SubmitCommand cmd) {
-        return Mono.fromCallable(() -> TripChecklistRules.evaluate(cmd != null ? cmd.items() : null))
+        return trips.findById(tripId)
+                .switchIfEmpty(Mono.error(TripException.notFound(tripId)))
+                .flatMap(trip -> typeCode(trip).map(code -> TripChecklistRules.itemsFor(code, trip.getTrailerId() != null)))
+                .flatMap(expected -> Mono.fromCallable(() -> TripChecklistRules.evaluate(expected, cmd != null ? cmd.items() : null)))
                 .flatMap(evaluation -> submit(tripId, actorId, cmd, evaluation));
     }
 
@@ -153,6 +161,7 @@ public class TripChecklistService {
                     .flatMap(c -> {
                         boolean existing = !c.isNew();
                         c.setVehicleId(trip.getVehicleId());
+                        c.setTrailerId(trip.getTrailerId());
                         c.setFilledBy(ctx.actor().localId());
                         c.setFilledByRole(ctx.actor().driver() ? "DRIVER" : "MANAGER");
                         c.setFilledAt(filledAt);
@@ -194,12 +203,12 @@ public class TripChecklistService {
             return checklists.findByTripId(tripId)
                     .switchIfEmpty(Mono.error(TripChecklistException.noDecisionExpected()))
                     .flatMap(c -> {
-                        Verdict v = TripChecklistRules.verdict(trip.getVehicleId(), c.getVehicleId(), c.getResult(), c.getDecision(), false);
+                        Verdict v = verdict(trip, c, false);
                         if (v.state() != State.MAJOR_PENDING) {
                             return Mono.<TripChecklistEntity>error(TripChecklistException.noDecisionExpected());
                         }
                         Mono<Void> effect = TripChecklistRules.VEHICLE_IMMOBILIZED.equals(d)
-                                ? immobilize(trip, why)
+                                ? immobilizeDefective(trip, c, why)
                                 : Mono.empty();
                         return effect.then(Mono.defer(() -> {
                             LocalDateTime now = LocalDateTime.now().withNano(0);
@@ -217,9 +226,25 @@ public class TripChecklistService {
         });
     }
 
+    /**
+     * Immobilise ce qui a un défaut grave : le véhicule, la remorque attelée, ou les deux.
+     * Sans point identifié (ancienne check-list), le véhicule.
+     */
+    private Mono<Void> immobilizeDefective(TripEntity trip, TripChecklistEntity c, String reason) {
+        return items.findAllByChecklistIdOrderBySortOrder(c.getId())
+                .filter(i -> TripChecklistRules.DEFECT.equals(i.getStatus()) && TripChecklistRules.MAJOR.equals(i.getSeverity()))
+                .map(i -> TripChecklistRules.isTrailerItem(i.getItemCode()))
+                .collect(java.util.stream.Collectors.toSet())
+                .flatMap(onTrailer -> {
+                    boolean trailer = onTrailer.contains(true) && c.getTrailerId() != null;
+                    boolean vehicle = onTrailer.contains(false) || !trailer;
+                    return (vehicle ? immobilize(trip, trip.getVehicleId(), reason) : Mono.<Void>empty())
+                            .then(trailer ? immobilize(trip, c.getTrailerId(), reason) : Mono.<Void>empty());
+                });
+    }
+
     /** Chemin d'immobilisation habituel du véhicule (statut IMMOBILIZED motivé, événement publié). */
-    private Mono<Void> immobilize(TripEntity trip, String reason) {
-        UUID vehicleId = trip.getVehicleId();
+    private Mono<Void> immobilize(TripEntity trip, UUID vehicleId, String reason) {
         return vehicles.findById(vehicleId)
                 .filter(v -> v.getDeletedAt() == null)
                 .switchIfEmpty(Mono.error(TripChecklistException.cannotImmobilize("véhicule introuvable")))
@@ -309,28 +334,44 @@ public class TripChecklistService {
                                     .map(i -> new ItemView(i.getItemCode(), TripChecklistRules.label(i.getItemCode()),
                                             i.getStatus(), i.getSeverity(), i.getComment(), i.getPhotoUrl()))
                                     .collectList();
-                    return itemViews.map(list -> toView(current, c, w, list));
+                    return Mono.zip(itemViews, typeCode(current))
+                            .map(z -> toView(current, c, w, z.getT1(), z.getT2()));
                 }));
     }
 
-    private TripChecklistView toView(TripEntity trip, TripChecklistEntity c, WaiverView w, List<ItemView> list) {
+    private TripChecklistView toView(TripEntity trip, TripChecklistEntity c, WaiverView w, List<ItemView> list,
+                                     String typeCode) {
         Verdict v = verdict(trip, c, w != null);
         boolean scheduled = "SCHEDULED".equals(trip.getStatus());
         LocalDateTime opensAt = opensAt(trip);
         TripChecklistException block = scheduled ? TripChecklistRules.blockingError(v.state()) : null;
-        ChecklistView cv = c == null ? null : new ChecklistView(c.getId(), c.getVehicleId(),
-                c.getVehicleId() != null && c.getVehicleId().equals(trip.getVehicleId()),
+        ChecklistView cv = c == null ? null : new ChecklistView(c.getId(), c.getVehicleId(), c.getTrailerId(),
+                c.getVehicleId() != null && c.getVehicleId().equals(trip.getVehicleId())
+                        && java.util.Objects.equals(c.getTrailerId(), trip.getTrailerId()),
                 c.getFilledBy(), c.getFilledByRole(), c.getFilledAt(), c.getResult(), c.getDecision(),
                 c.getDecidedBy(), c.getDecidedAt(), c.getDecisionReason(), list);
         return new TripChecklistView(trip.getId(), trip.getStatus(), trip.getVehicleId(), opensAt,
                 scheduled && !LocalDateTime.now().isBefore(opensAt), v.state().name(),
                 !scheduled || v.departureAllowed(),
-                block != null ? block.getMessage() : null, block != null ? block.getBusinessCode() : null, w, cv);
+                block != null ? block.getMessage() : null, block != null ? block.getBusinessCode() : null, w, cv,
+                trip.getTrailerId(), typeCode.isEmpty() ? null : typeCode,
+                TripChecklistRules.itemsFor(typeCode, trip.getTrailerId() != null));
+    }
+
+    /** Code du type du véhicule du trajet (vide si inconnu : liste d'un véhicule léger). */
+    private Mono<String> typeCode(TripEntity trip) {
+        if (trip.getVehicleId() == null) return Mono.just("");
+        return vehicles.findById(trip.getVehicleId())
+                .filter(v -> v.getVehicleTypeId() != null)
+                .flatMap(v -> types.findById(v.getVehicleTypeId()))
+                .map(t -> t.getCode() != null ? t.getCode() : "")
+                .defaultIfEmpty("");
     }
 
     private static Verdict verdict(TripEntity trip, TripChecklistEntity c, boolean waived) {
-        return TripChecklistRules.verdict(trip.getVehicleId(), c != null ? c.getVehicleId() : null,
-                c != null ? c.getResult() : null, c != null ? c.getDecision() : null, waived);
+        return TripChecklistRules.verdict(trip.getVehicleId(), trip.getTrailerId(), c != null ? c.getVehicleId() : null,
+                c != null ? c.getTrailerId() : null, c != null ? c.getResult() : null,
+                c != null ? c.getDecision() : null, waived);
     }
 
     private Mono<WaiverView> waiver(UUID tripId) {

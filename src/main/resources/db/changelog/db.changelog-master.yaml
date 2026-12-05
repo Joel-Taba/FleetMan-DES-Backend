@@ -297,3 +297,6 @@ databaseChangeLog:
   # 84. Équipage du trajet : second chauffeur et assistants (chauffeurs de la flotte ou externes).
   - include:
       file: db/changelog/changes/084-trip-crew.sql
+  # 85. Attelage d'une remorque au trajet (trips.trailer_id) et remorque contrôlée par la check-list.
+  - include:
+      file: db/changelog/changes/085-trip-trailer-coupling.sql

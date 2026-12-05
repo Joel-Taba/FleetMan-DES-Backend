@@ -22,6 +22,9 @@ public class TripChecklistEntity implements Persistable<UUID> {
     private UUID tripId;
     @Column("vehicle_id")
     private UUID vehicleId;
+    /** Remorque contrôlée avec le véhicule (085), nulle sans remorque. */
+    @Column("trailer_id")
+    private UUID trailerId;
     @Column("filled_by")
     private UUID filledBy;
     @Column("filled_by_role")

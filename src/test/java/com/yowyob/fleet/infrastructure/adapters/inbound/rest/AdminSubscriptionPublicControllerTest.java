@@ -136,7 +136,7 @@ class AdminSubscriptionPublicControllerTest {
         SubscriptionPlan inactive = mock(SubscriptionPlan.class);
         when(active.isActive()).thenReturn(true);
         when(plans.listPlans()).thenReturn(Flux.just(active, inactive));
-        var response = new PublicApiController(plans, mock(SubscriptionRegistrationService.class)).listActivePlans().block();
+        var response = new PublicApiController(plans, mock(SubscriptionRegistrationService.class), mock(com.yowyob.fleet.application.service.PublicStatsService.class)).listActivePlans().block();
         assertEquals(List.of(active), response.data());
     }
 
@@ -144,7 +144,7 @@ class AdminSubscriptionPublicControllerTest {
     void publicManagerRegistration_requiresStrongPasswordAndDocuments() {
         SubscriptionRegistrationService registration = mock(SubscriptionRegistrationService.class);
         when(registration.registerManager(any())).thenReturn(Mono.just(java.util.Map.of("status", "PENDING")));
-        WebTestClient c = ControllerClient.bind(new PublicApiController(mock(SubscriptionPlanService.class), registration), null);
+        WebTestClient c = ControllerClient.bind(new PublicApiController(mock(SubscriptionPlanService.class), registration, mock(com.yowyob.fleet.application.service.PublicStatsService.class)), null);
         String valid = "{\"username\":\"acme\",\"password\":\"Str0ng!Passw\",\"email\":\"a@acme.cm\",\"phone\":\"+237\","
                 + "\"firstName\":\"Ann\",\"lastName\":\"Doe\",\"companyName\":\"ACME\","
                 + "\"documents\":[{\"docType\":\"RCCM\",\"fileUrl\":\"/f.pdf\"}]}";
@@ -156,7 +156,7 @@ class AdminSubscriptionPublicControllerTest {
         assertEquals("RCCM", cmd.getValue().documents().get(0).docType());
 
         SubscriptionRegistrationService untouched = mock(SubscriptionRegistrationService.class);
-        WebTestClient c2 = ControllerClient.bind(new PublicApiController(mock(SubscriptionPlanService.class), untouched), null);
+        WebTestClient c2 = ControllerClient.bind(new PublicApiController(mock(SubscriptionPlanService.class), untouched, mock(com.yowyob.fleet.application.service.PublicStatsService.class)), null);
         for (String bad : List.of(valid.replace("Str0ng!Passw", "weak"),
                 valid.replace("[{\"docType\":\"RCCM\",\"fileUrl\":\"/f.pdf\"}]", "[]"),
                 valid.replace("\"fileUrl\":\"/f.pdf\"", "\"fileUrl\":\"\""))) {

@@ -29,6 +29,13 @@ public class PublicApiController {
 
     private final SubscriptionPlanService planService;
     private final SubscriptionRegistrationService registrationService;
+    private final com.yowyob.fleet.application.service.PublicStatsService statsService;
+
+    @GetMapping("/stats")
+    @Operation(summary = "Chiffres globaux de la page d'accueil (véhicules, chauffeurs, trajets terminés, km), cache 10 min")
+    public Mono<ApiResponse<com.yowyob.fleet.application.service.PublicStatsService.PublicStats>> stats() {
+        return statsService.stats().map(ApiResponse::ok);
+    }
 
     @GetMapping("/subscription-plans")
     @Operation(summary = "Plans tarifaires actifs (page d'accueil)")
